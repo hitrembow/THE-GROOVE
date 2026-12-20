@@ -36,7 +36,7 @@ jobs:
             binary="$bundle/Contents/MacOS/The Groove"
             test -f "$binary"
             file "$binary"
-            lipo -verify_arch arm64 "$binary"
+            lipo "$binary" -verify_arch arm64
             codesign --force --sign - "$bundle"
             codesign --verify --strict --verbose=2 "$bundle"
           done
