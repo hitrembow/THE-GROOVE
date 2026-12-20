@@ -55,7 +55,8 @@ public:
     bool hasEditor() const override{return true;}
     juce::AudioProcessorEditor* createEditor() override;
     double getTailLengthSeconds() const override{return 0;}
-    bool acceptsMidi()const override{return false;}
+    // Instrument hosts can send MIDI; this sample editor intentionally ignores it.
+    bool acceptsMidi()const override{return true;}
     bool producesMidi()const override{return false;}
     bool isMidiEffect() const override{return false;}
     int getNumPrograms()override{return 1;}
