@@ -9,7 +9,7 @@
 namespace groove {
 using Audio = std::vector<std::vector<float>>;
 enum class Profile { Auto, Hats, Shakers, Percussion };
-enum class Instrument { All, Unknown, Kick, HiHat, Shaker, Conga, Bongo, Timbale, HandDrum, TopPerc };
+enum class Instrument { All, Unknown, Kick, HiHat, Shaker, Conga, Bongo, Timbale, HandDrum, TopPerc, Clap };
 const char* instrumentName(Instrument);
 const char* instrumentShort(Instrument);
 bool instrumentMatches(Instrument filter,Instrument actual);
@@ -39,6 +39,8 @@ struct Settings {
     int divisions = 4; // subdivisions per quarter note (4=1/16)
     bool freeMode = false, referenceMode = false, lockKicks = true, allowBassLock=true;
     GrooveMap reference;
+    bool removeKick=false, removeClap=false, lockClaps=true;
+    std::array<bool,11> removed{};
     Instrument applyTo=Instrument::All;
     Preset preset = Preset::Underground;
     uint32_t seed = 41;

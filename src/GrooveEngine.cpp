@@ -31,6 +31,7 @@ const char* instrumentName(Instrument v){
     switch(v){
         case Instrument::All:return "All instruments";
         case Instrument::Kick:return "Kick";
+        case Instrument::Clap:return "Clap / Snare";
         case Instrument::HiHat:return "Hi-hat";
         case Instrument::Shaker:return "Shaker";
         case Instrument::Conga:return "Conga";
@@ -38,12 +39,13 @@ const char* instrumentName(Instrument v){
         case Instrument::Timbale:return "Timbale";
         case Instrument::HandDrum:return "Hand drum";
         case Instrument::TopPerc:return "Top percussion";
-        default:return "Percussion / uncertain";
+        default:return "Unclassified";
     }
 }
 const char* instrumentShort(Instrument v){
     switch(v){
         case Instrument::Kick:return "KICK";
+        case Instrument::Clap:return "CLAP";
         case Instrument::HiHat:return "HAT";
         case Instrument::Shaker:return "SHAKER";
         case Instrument::Conga:return "CONGA";
@@ -51,7 +53,7 @@ const char* instrumentShort(Instrument v){
         case Instrument::Timbale:return "TIMBAL";
         case Instrument::HandDrum:return "DRUM";
         case Instrument::TopPerc:return "TOP";
-        default:return "PERC?";
+        default:return "OTHER";
     }
 }
 bool instrumentMatches(Instrument filter,Instrument actual){
@@ -346,6 +348,7 @@ double offsetMs(const Hit& h,std::size_t index,double sr,const Settings& s){
     const long step=std::lround(pos/unit);
     const int q=int((step%4+4)%4);
     if(s.freeMode)return clamp(h.manualMs,-500.,500.);
+    if(s.lockClaps && h.instrument==Instrument::Clap)return 0;
     if(s.lockKicks&&(h.instrument==Instrument::Kick||(s.allowBassLock&&h.instrument==Instrument::Unknown&&h.bass>.63f&&std::abs(pos-std::round(pos/(60000./bpm))*(60000./bpm))<30.)))return 0;
     const bool genre=s.preset==Preset::House2026||s.preset==Preset::TechHouseGroove;
     if(s.referenceMode||genre){
