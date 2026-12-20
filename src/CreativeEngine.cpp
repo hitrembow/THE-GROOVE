@@ -51,9 +51,25 @@ Audio renderPatternBank(const std::vector<Audio>& shots,double sr,double bpm,con
  int at=int(std::round(h.beat*60/bpm*sr))-lead;if(h.beat<0||h.beat>=pat.beats)continue;for(int j=0;j<len&&j<n;++j){int i=(at+j)%n;if(i<0)i+=n;double fi=j<fadeIn?.5-.5*std::cos(PI*j/fadeIn):1;double fo=j>=len-fadeOut?.5-.5*std::cos(PI*(len-1-j)/fadeOut):1;for(size_t c=0;c<ch;++c)out[c][i]+=float(shot[std::min(c,shot.size()-1)][j]*h.gain*fi*fo);}}
  return out;
 }
-Audio glueOutput(const Audio& a,double sr,double amount,float& gr){gr=0;if(!valid(a)||sr<=0||amount<=0)return a;Audio out=a;const double g=std::clamp(amount/100.,0.,1.);float peak=0;for(auto& ch:a)for(float x:ch)peak=std::max(peak,std::abs(x));if(peak<1e-7)return a;
- double att=std::exp(-1./(.025*sr)),rel=std::exp(-1./(.135*sr)),env=0,threshold=peak*std::pow(10.,-(2+8*g)/20.),smooth=1;double maxgr=0;
- for(int j=0;j<int(a[0].size());++j){double level=0;for(auto& c:a)level=std::max(level,double(std::abs(c[j])));env=(level>env?att:rel)*env+(1-(level>env?att:rel))*level;double reduction=env>threshold?std::min(2.5*g,10*std::log10(env/threshold)):0;double target=std::pow(10.,-reduction/20.);smooth+=(target-smooth)*(1-(target<smooth?att:rel));maxgr=std::max(maxgr,-20*std::log10(std::max(1e-8,smooth)));for(size_t c=0;c<a.size();++c)out[c][j]=float(a[c][j]*((1-g)+smooth*g));}gr=float(maxgr*g);return out;
+Audio glueOutput(const Audio& a,double sr,double amount,float& gr){
+ gr=0;if(!valid(a)||sr<=0||amount<=0)return a;
+ Audio out=a;const double g=std::clamp(amount/100.,0.,1.);double power=0,peak=0;uint64_t count=0;
+ // Linked detector with a gentle sidechain HPF. Estimate threshold on the
+ // actual loop instead of the absolute peak, so quiet/dynamic percussion
+ // still gets subtle glue. The audio itself is not filtered.
+ std::vector<double> lp(a.size(),0);const double hp=std::exp(-2*PI*65/sr);
+ std::vector<float> detector(a.front().size());
+ for(size_t j=0;j<a[0].size();++j){double level=0;for(size_t c=0;c<a.size();++c){double x=a[c][j];lp[c]=hp*lp[c]+(1-hp)*x;level=std::max(level,std::abs(x-lp[c]));}detector[j]=float(level);peak=std::max(peak,level);power+=level*level;++count;}
+ if(peak<1e-7)return a;
+ const double rms=std::sqrt(power/std::max<uint64_t>(1,count));
+ const double threshold=std::max(peak*.045,rms*std::pow(10.,-(1+4*g)/20.));
+ const double attack=std::exp(-1./(.025*sr)),release=std::exp(-1./(.135*sr));
+ double env=0,smooth=1,maxgr=0;
+ // Prime envelope from the previous loop end to avoid a level jump at wrap.
+ size_t warm=std::min(detector.size(),size_t(.35*sr));
+ for(size_t j=detector.size()-warm;j<detector.size();++j){double level=detector[j];env=(level>env?attack:release)*env+(1-(level>env?attack:release))*level;}
+ for(size_t j=0;j<a[0].size();++j){double level=detector[j];env=(level>env?attack:release)*env+(1-(level>env?attack:release))*level;double reduction=env>threshold?std::min(2.5*g,10*std::log10(env/threshold)):0;double target=std::pow(10.,-reduction/20.);smooth+=(target-smooth)*(1-(target<smooth?attack:release));double wetGain=(1-g)+smooth*g;maxgr=std::max(maxgr,-20*std::log10(std::max(1e-8,wetGain)));for(size_t c=0;c<a.size();++c)out[c][j]=float(a[c][j]*wetGain);}
+ gr=float(maxgr);return out;
 }
 void preventOvers(Audio& a,float& reductionDb){float peak=0;for(auto& c:a)for(float x:c)peak=std::max(peak,std::abs(x));reductionDb=0;if(peak>0.999f){float gain=.999f/peak;reductionDb=-20*std::log10(gain);for(auto& c:a)for(float& x:c)x*=gain;}}
 }

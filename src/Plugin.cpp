@@ -314,7 +314,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     juce::Slider density,complexity,grooveAmount,removeAmount,mixerGain,glue;
     juce::ToggleButton protect{"PROTECT OTHERS"},delta{"DELTA LISTEN"};
     juce::Label creativeInfo,glueInfo,glueLabel,levelLabel,removeLabel; PatternView09 patternView;
-    groove::RhythmPattern rhythm;std::vector<groove::RhythmPattern> undoHistory,redoHistory;
+    groove::RhythmPattern rhythm,manualBase;std::vector<groove::RhythmPattern> undoHistory,redoHistory;
     std::vector<groove::Audio> shots,extraShots;bool creativeTab=false,patternActive=false,manualPattern=false;
     I manualInstrument=I::All;uint32_t patternSeed=42;float grDb=0,peakDb=0;
     juce::ToggleButton smart{"ISOLATED EDIT (BETA)"};
@@ -481,11 +481,15 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         if(!patternActive||shots.empty())return {};
         auto newAudio=groove::renderPatternBank(shots,sr,bpm.getValue(),rhythm,manualPattern?int(source.front().size()):0);
         if(!manualPattern||newAudio.empty())return newAudio;
-        auto local=settings;local.independentTiming=true;local.soloInstrument=I::All;local.stemGain[size_t(manualInstrument)]=0.f;
+        auto local=settings;local.independentTiming=true;local.soloInstrument=I::All;
         // Exact untouched other stems + residual; no global warp.
         local.globalTiming.strength=0;local.globalTiming.freeMode=false;for(auto& t:local.stemTiming){t.strength=0;t.freeMode=false;}
+        bool same=rhythm.hits.size()==manualBase.hits.size()&&std::abs(rhythm.beats-manualBase.beats)<1.e-9;
+        if(same)for(size_t k=0;k<rhythm.hits.size();++k)if(rhythm.hits[k].beat!=manualBase.hits[k].beat||rhythm.hits[k].gain!=manualBase.hits[k].gain||rhythm.hits[k].voice!=manualBase.hits[k].voice){same=false;break;}
+        if(same)return groove::renderIsolated(source,neural,hits,sr,local);
+        local.stemGain[size_t(manualInstrument)]=0.f;
         auto originalOthers=groove::renderIsolated(source,neural,hits,sr,local);
-        float gain=settings.stemGain[size_t(manualInstrument)];for(size_t c=0;c<originalOthers.size();++c)for(size_t j=0;j<originalOthers[c].size()&&j<newAudio[std::min(c,newAudio.size()-1)].size();++j)originalOthers[c][j]+=gain*newAudio[std::min(c,newAudio.size()-1)][j];return originalOthers;
+        float gain=settings.stemGain[size_t(manualInstrument)];if(settings.removed[size_t(manualInstrument)]||(manualInstrument==I::Kick&&settings.removeKick)||(manualInstrument==I::Clap&&settings.removeClap))gain*=1.f-settings.removeAmount;for(size_t c=0;c<originalOthers.size();++c)for(size_t j=0;j<originalOthers[c].size()&&j<newAudio[std::min(c,newAudio.size()-1)].size();++j)originalOthers[c][j]+=gain*newAudio[std::min(c,newAudio.size()-1)][j];return originalOthers;
     }
     void makePattern(){
         if(busy()||source.empty()){creativeInfo.setText("Load a sample first",juce::dontSendNotification);return;}
@@ -509,7 +513,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         }
         if(next.hits.empty()||bank.empty())return;
         if(patternActive&&!manual&&m==3&&!manualPattern&&manualInstrument==target&&shots==bank)pushPattern();else {undoHistory.clear();redoHistory.clear();}
-        patternActive=true;manualPattern=manual;manualInstrument=target;shots=std::move(bank);rhythm=std::move(next);patternView.pattern=&rhythm;
+        patternActive=true;manualPattern=manual;manualInstrument=target;shots=std::move(bank);rhythm=std::move(next);if(manual)manualBase=rhythm;patternView.pattern=&rhythm;
         creativeInfo.setText(juce::String(int(rhythm.hits.size()))+" events | "+(manual?"isolated reconstruction beta":m==2?"transferred timing & velocity":rhythm.learned?"learned rhythm statistics":"rhythm rules / sparse class"),juce::dontSendNotification);refresh();
     }
     void chooseExtraShots(){
