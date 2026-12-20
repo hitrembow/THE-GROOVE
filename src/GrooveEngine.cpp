@@ -1,5 +1,5 @@
 #include "GrooveEngine.h"
-#include "InstrumentModel.h"
+#include "OffgridEngine.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -115,28 +115,15 @@ void classifyInstruments(const Audio& a,double sr,std::vector<Hit>& hits,bool al
     if(!good(a)||sr<8000)return;
     for(auto& h:hits){
         if(h.instrumentManual)continue;
-        auto f=instrumentFeatures(a,sr,h.sample);
-        auto p=instrument_model::predict(f);
+        auto p=recogniseAt(a,sr,h.sample);
+        if(!allowKick)p[0]=0;
+        h.classPresence=p;
         auto best=std::max_element(p.begin(),p.end());
         auto index=size_t(best-p.begin());
-        h.instrument=Instrument::Unknown;h.instrumentConfidence=float(*best);
-        // Kick is a conservative sub-heavy heuristic, not a trained class.
-        if(allowKick&&h.bass>.90f&&f[0]>std::log10(.74)&&f[8]<std::log10(145.)){
-            h.instrument=Instrument::Kick;h.instrumentConfidence=.78f;
-        }else if(*best>=.72){
-            h.instrument=instrument_model::instruments[index];
-        }else{
-            // The folder-labelled training set cannot reliably distinguish
-            // all hand drums or metallic tops. Fall back to an honest family.
-            double hands=0,tops=0;
-            for(size_t k=0;k<p.size();++k){
-                auto cls=instrument_model::instruments[k];
-                if(cls==Instrument::Conga||cls==Instrument::Bongo)hands+=p[k];
-                if(cls==Instrument::HiHat||cls==Instrument::Shaker)tops+=p[k];
-            }
-            if(hands>=.82){h.instrument=Instrument::HandDrum;h.instrumentConfidence=float(hands);}
-            else if(tops>=.82){h.instrument=Instrument::TopPerc;h.instrumentConfidence=float(tops);}
-        }
+        h.instrument=Instrument::Unknown;h.instrumentConfidence=*best;
+        if(*best>=.65f&&index<7)h.instrument=modelClasses[index];
+        else if(std::max(p[3],p[4])>=.55f&&p[3]+p[4]>=.84f){h.instrument=Instrument::HandDrum;h.instrumentConfidence=std::max(p[3],p[4]);}
+        else if(std::max(p[1],p[2])>=.55f&&p[1]+p[2]>=.84f){h.instrument=Instrument::TopPerc;h.instrumentConfidence=std::max(p[1],p[2]);}
     }
 }
 std::optional<double> tempoHintFromFilename(const std::string& name,double durationSeconds){
@@ -334,10 +321,10 @@ GrooveMap extractGroove(const Audio& a,double sr,double bpm){
 }
 GrooveMap genreGroove(Preset preset){
     GrooveMap map;
-    // Populated from cross-track robust aggregates, never from one track.
+    // Original curated timing templates, expressed in sixteenth-note fractions.
     std::array<double,4> pattern{};
-    if(preset==Preset::House2026)pattern={0,.1560,-.0022,-.0211};
-    else if(preset==Preset::TechHouseGroove)pattern={0,.0501,-.0126,.0067};
+    if(preset==Preset::House2026)pattern={0,.14,0,.035};
+    else if(preset==Preset::TechHouseGroove)pattern={0,.065,-.015,.025};
     else return map;
     for(size_t i=0;i<16;++i){map.offsets[i]=pattern[i%4];map.confidence[i]=.8;}
     map.valid=true;return map;

@@ -1,5 +1,5 @@
 #include "DrumEngine.h"
-#include "InstrumentModel.h"
+#include "OffgridEngine.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -68,10 +68,8 @@ std::vector<Candidate> findCandidates(const Audio& a,const Audio& filtered,doubl
             const double body=std::pow(10.,feat[2])+std::pow(10.,feat[3]);
             if(mid<.48||low>.16||body<.19||mid<highs*1.12||en/(all+1.e-12)<.10)continue;
             if(feat[9]>.13||feat[10]<-2.7||std::pow(10.,feat[8])<550||std::exp(feat[7])>5100)continue;
-            auto p=instrument_model::predictLinear(feat);
-            // Strong resemblance to an instrument in the real percussion
-            // corpus is counter-evidence; do not assume backbeat = clap.
-            if(*std::max_element(p.begin(),p.end())>.94)continue;
+            // Keep the dedicated engine independent of the experimental
+            // model: validate tonal characteristics and recurrence below.
         }
         out.push_back({best,q,value,kick?low:mid});
     }

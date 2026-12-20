@@ -18,7 +18,7 @@ jobs:
           xcodebuild -version
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
       - name: Build VST3 and AU
-        run: cmake --build build --config Release --parallel 2 --target GrooveEngineTests DrumEngineTests TheGroove_VST3 TheGroove_AU
+        run: cmake --build build --config Release --parallel 2 --target GrooveEngineTests DrumEngineTests OffgridEngineTests TheGroove_VST3 TheGroove_AU
       - name: Test DSP engine
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Package native plugin bundles
@@ -41,7 +41,7 @@ jobs:
             codesign --verify --strict --verbose=2 "$bundle"
           done
           cat >dist/INSTALACION.txt <<'EOF'
-          THE GROOVE 0.5 - Beta para Mac Apple Silicon (M1/M2/M3/M4)
+          THE GROOVE 0.6 - Beta para Mac Apple Silicon (M1/M2/M3/M4)
           Copia The Groove.vst3 a ~/Library/Audio/Plug-Ins/VST3/
           Copia The Groove.component a ~/Library/Audio/Plug-Ins/Components/ (opcional)
           Escanea plugins en FL Studio. No se necesitan CMake ni Xcode.
@@ -49,11 +49,11 @@ jobs:
           no desactives protecciones; comparte el mensaje y revisaremos la instalacion.
           El funcionamiento dentro de FL Studio debe probarse.
           EOF
-          ditto -c -k --keepParent --sequesterRsrc dist THE_GROOVE_0.5_macOS_arm64.zip
-          unzip -t THE_GROOVE_0.5_macOS_arm64.zip
+          ditto -c -k --keepParent --sequesterRsrc dist THE_GROOVE_0.6_macOS_arm64.zip
+          unzip -t THE_GROOVE_0.6_macOS_arm64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: THE-GROOVE-macOS-Apple-Silicon
-          path: THE_GROOVE_0.5_macOS_arm64.zip
+          path: THE_GROOVE_0.6_macOS_arm64.zip
           if-no-files-found: error
           retention-days: 7

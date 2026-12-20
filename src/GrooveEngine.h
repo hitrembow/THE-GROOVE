@@ -33,6 +33,7 @@ struct Hit {
     Instrument instrument=Instrument::Unknown;
     float instrumentConfidence=0;
     bool instrumentManual=false;
+    std::array<float,8> classPresence{};
 };
 struct Settings {
     double bpm = 128, swing = 58, strength = 85, humanize = 0;

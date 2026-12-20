@@ -1,0 +1,74 @@
+{
+  "origin": "All 2048 source sounds synthesized by this script; no external samples or pretrained weights",
+  "classes": [
+    "Kick",
+    "HiHat",
+    "Shaker",
+    "Conga",
+    "Bongo",
+    "Timbale",
+    "Clap",
+    "Other"
+  ],
+  "source_hits": 2048,
+  "source_split": [
+    1536,
+    256,
+    256
+  ],
+  "examples": {
+    "train": 48000,
+    "validation": 6000,
+    "test": 6000
+  },
+  "sample_rate": 44100,
+  "fft": 2048,
+  "hop": 512,
+  "bands": 24,
+  "best_epoch": 9,
+  "test": {
+    "macro_f1": 0.7895834872006806,
+    "precision": [
+      0.8888018794041591,
+      0.8328947368410093,
+      0.7421203438388327,
+      0.8251012145742307,
+      0.9163636363625256,
+      0.9547283702203675,
+      0.8433981576245206,
+      0.8165467625884595
+    ],
+    "recall": [
+      0.9586148648640552,
+      0.69407894736766,
+      0.7330188679238367,
+      0.8977973568274028,
+      0.7172675521814826,
+      0.8309982486857872,
+      0.7686567164171935,
+      0.405719392314204
+    ],
+    "per_class_f1": [
+      0.9223892726530182,
+      0.7571770334923701,
+      0.7375415282388527,
+      0.8599156118139831,
+      0.8046833422028714,
+      0.8885767790258012,
+      0.8042947779400662,
+      0.5420895522384823
+    ],
+    "mask_cross_entropy": 0.46585097908973694
+  },
+  "domain": "procedural synthetic validation only; not a real-world performance claim",
+  "heldout_mixed_loop_sdr_db_median": {
+    "Kick": 7.69,
+    "HiHat": 2.28,
+    "Shaker": 3.9,
+    "Conga": 5.06,
+    "Bongo": 4.51,
+    "Timbale": 2.58,
+    "Clap": 0.87,
+    "Other": 1.81
+  }
+}
