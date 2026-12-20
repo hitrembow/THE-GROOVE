@@ -33,6 +33,11 @@ const char* instrumentName(Instrument v){
         case Instrument::Kick:return "Kick";
         case Instrument::Clap:return "Clap";
         case Instrument::Snare:return "Snare";
+        case Instrument::Tom:return "Tom";
+        case Instrument::Crash:return "Crash";
+        case Instrument::Rimshot:return "Rimshot";
+        case Instrument::Clave:return "Clave";
+        case Instrument::Cowbell:return "Cowbell";
         case Instrument::OpenHat:return "Open hi-hat";
         case Instrument::ClosedHat:return "Closed hi-hat";
         case Instrument::HiHat:return "Hi-hat";
@@ -50,6 +55,11 @@ const char* instrumentShort(Instrument v){
         case Instrument::Kick:return "KICK";
         case Instrument::Clap:return "CLAP";
         case Instrument::Snare:return "SNARE";
+        case Instrument::Tom:return "TOM";
+        case Instrument::Crash:return "CRASH";
+        case Instrument::Rimshot:return "RIM";
+        case Instrument::Clave:return "CLAVE";
+        case Instrument::Cowbell:return "COWBELL";
         case Instrument::OpenHat:return "OPEN HAT";
         case Instrument::ClosedHat:return "CLOSED HAT";
         case Instrument::HiHat:return "HAT";
@@ -65,7 +75,7 @@ const char* instrumentShort(Instrument v){
 bool instrumentMatches(Instrument filter,Instrument actual){
     if(filter==Instrument::All||filter==actual)return true;
     if(filter==Instrument::HandDrum&&(actual==Instrument::Conga||actual==Instrument::Bongo))return true;
-    if(filter==Instrument::TopPerc&&(actual==Instrument::HiHat||actual==Instrument::OpenHat||actual==Instrument::ClosedHat||actual==Instrument::Shaker))return true;
+    if(filter==Instrument::TopPerc&&(actual==Instrument::HiHat||actual==Instrument::OpenHat||actual==Instrument::ClosedHat||actual==Instrument::Shaker||actual==Instrument::Crash))return true;
     return false;
 }
 InstrumentFeatures instrumentFeatures(const Audio& a,double sr,int onset){
@@ -119,10 +129,54 @@ InstrumentFeatures instrumentFeatures(const Audio& a,double sr,int onset){
 }
 void classifyInstruments(const Audio& a,double sr,std::vector<Hit>& hits,bool allowKick){
     if(!good(a)||sr<8000)return;
+    // One-shot files: align recognition to the genuine first energy rise,
+    // just as training does. Do not interpret ringing/decay as new hits.
+    int firstAttack=-1;
+    const int n=int(a[0].size());
+    if(!hits.empty()&&n<=int(sr*1.35)&&std::none_of(hits.begin(),hits.end(),[](auto& h){return h.instrumentManual;})){
+        const int W=std::max(8,int(sr*.002)),step=std::max(4,W/2);
+        std::vector<double> env;
+        for(int p=0;p<n;p+=step){double en=0;for(auto& ch:a)for(int j=p;j<std::min(n,p+W);++j)en+=double(ch[j])*ch[j];env.push_back(std::sqrt(en/(W*a.size())));}
+        double peak=*std::max_element(env.begin(),env.end());
+        size_t first=0;while(first<env.size()&&env[first]<peak*.055)++first;
+        if(first<env.size()&&peak>1e-8){
+            int onset=std::max(0,int(first)*step-int(sr*.0009));
+            auto p=recogniseAt(a,sr,onset,n);if(!allowKick)p[9]=0;
+            auto best=std::max_element(p.begin()+2,p.end());size_t k=size_t(best-p.begin());
+            // Smooth the envelope for reattack detection: a kick's waveform
+            // crosses zero repeatedly but those cycles are not attacks.
+            std::vector<double> smoothEnv(env.size());
+            const int radius=std::max(2,int(.012*sr/step));
+            for(size_t j=0;j<env.size();++j){double en=0;int ct=0;for(int z=std::max(0,int(j)-radius);z<=std::min(int(env.size())-1,int(j)+radius);++z){en+=env[z]*env[z];++ct;}smoothEnv[j]=std::sqrt(en/std::max(1,ct));}
+            double slowPeak=*std::max_element(smoothEnv.begin(),smoothEnv.end());bool reattack=false;
+            for(size_t j=first+size_t(std::max(1,int(.055*sr/step)));j<env.size();++j){
+                size_t back=j>size_t(.030*sr/step)?j-size_t(.030*sr/step):0;
+                double valley=*std::min_element(smoothEnv.begin()+back,smoothEnv.begin()+j+1);
+                if(smoothEnv[j]>.30*slowPeak&&smoothEnv[j]>valley*2.7&&smoothEnv[j]-valley>.21*slowPeak){reattack=true;break;}
+            }
+            // Only collapse if the file really looks like a lone attack and
+            // model evidence is strong; fast short loops keep all their hits.
+            if(!reattack&&*best>=.74f&&std::abs(hits.front().sample-onset)<.065*sr){
+                firstAttack=onset;
+                if(hits.size()>1&&(k==9||k==4||k==5||k==10||k>=12||n<.45*sr)){
+                    Hit firstHit=hits.front();firstHit.sample=onset;hits.assign(1,firstHit);
+                }
+            }
+        }
+    }
     for(size_t i=0;i<hits.size();++i){
         auto& h=hits[i]; if(h.instrumentManual)continue;
         int next=i+1<hits.size()?hits[i+1].sample:int(a[0].size());
-        auto p=recogniseAt(a,sr,h.sample,next);
+        int onset=i==0&&firstAttack>=0?firstAttack:h.sample;
+        auto p=recogniseAt(a,sr,onset,(i==0&&firstAttack>=0)?n:next);
+        if(firstAttack<0&&next-onset<.075*sr){
+            auto context=recogniseAt(a,sr,onset,std::min(n,onset+int(.15*sr)));
+            auto b=std::max_element(p.begin()+2,p.end()),c=std::max_element(context.begin()+2,context.end());
+            size_t k=size_t(c-context.begin());
+            if(b-p.begin()==c-context.begin()||(*b<.67f&&*c>.78f&&p[k]>.30f))
+                for(size_t j=0;j<p.size();++j)p[j]=.60f*p[j]+.40f*context[j];
+        }
+        if(!allowKick)p[9]=0;
         h.classPresence=p;
         auto best=std::max_element(p.begin()+2,p.end());
         auto index=size_t(best-p.begin());
@@ -140,7 +194,7 @@ void classifyInstruments(const Audio& a,double sr,std::vector<Hit>& hits,bool al
         }
         if(h.instrument==Instrument::Unknown&&std::max(p[2],p[3])>=.55f&&p[2]+p[3]>=.90f)
             h.instrument=Instrument::TopPerc;
-        if(allowKick&&h.bass>.65f){
+        if(allowKick&&p[9]>.40f&&h.bass>.65f&&h.instrument==Instrument::Unknown){
             auto f=instrumentFeatures(a,sr,h.sample);
             if(f[18]>std::log10(.75)&&f[8]<std::log10(170.)){h.instrument=Instrument::Kick;h.instrumentConfidence=.80f;}
         }

@@ -9,7 +9,7 @@
 namespace groove {
 using Audio = std::vector<std::vector<float>>;
 enum class Profile { Auto, Hats, Shakers, Percussion };
-enum class Instrument { All, Unknown, Kick, HiHat, Shaker, Conga, Bongo, Timbale, HandDrum, TopPerc, Clap, OpenHat, ClosedHat, Snare, Count };
+enum class Instrument { All, Unknown, Kick, HiHat, Shaker, Conga, Bongo, Timbale, HandDrum, TopPerc, Clap, OpenHat, ClosedHat, Snare, Tom, Crash, Rimshot, Clave, Cowbell, Count };
 const char* instrumentName(Instrument);
 const char* instrumentShort(Instrument);
 bool instrumentMatches(Instrument filter,Instrument actual);
@@ -33,7 +33,13 @@ struct Hit {
     Instrument instrument=Instrument::Unknown;
     float instrumentConfidence=0;
     bool instrumentManual=false;
-    std::array<float,9> classPresence{};
+    std::array<float,15> classPresence{};
+};
+struct StemTiming {
+    double swing=58,strength=85,humanize=0;
+    int divisions=4;
+    bool freeMode=false,referenceMode=false,enabled=false;
+    Preset preset=Preset::Underground;
 };
 struct Settings {
     double bpm = 128, swing = 58, strength = 85, humanize = 0;
@@ -45,6 +51,9 @@ struct Settings {
     Instrument applyTo=Instrument::All;
     Preset preset = Preset::Underground;
     uint32_t seed = 41;
+    bool independentTiming=false;
+    StemTiming globalTiming;
+    std::array<StemTiming,size_t(Instrument::Count)> stemTiming{};
 };
 std::optional<double> tempoHintFromFilename(const std::string&,double durationSeconds);
 void classifyInstruments(const Audio&,double sr,std::vector<Hit>&,bool allowKick=true);

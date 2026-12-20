@@ -1,30 +1,36 @@
-# The Groove — OFFGRID Audio · 0.7 real-data engine beta
-Edición de timing de loops para House, Tech House y Minimal Deep Tech.
+# The Groove — OFFGRID Audio · 0.8.0 Isolation Beta
+Edición de timing de loops para House, Tech House y Minimal Deep Tech, con reconocimiento y separación de percusión real.
 
 ## Motores
-- Groove Engine: detección espectral adaptativa, grid 1/8 o 1/16, swing, humanize, edición Free, bloqueo de ataques, extracción de microtiming desde referencia local. House 2026 y Tech House Groove son ahora plantillas originales de diseño, no aprendidas de tracks comerciales. A 128 BPM, 58% de swing retrasa la segunda semicorchea 18.75 ms al 100% de intensidad. Exportación a PCM 24 bits, duración y frecuencia de muestreo originales.
-- Drum Recognition Engine: Modelo jerárquico entrenado con percusión real autorizada: familias hat, shaker, clap, snare, conga, bongo y timbale; subtipo open/closed hat con veto acústico y fallback a hi-hat no especificado. Kick permanece en el motor dedicado. Etiqueta principal conservadora, fallback a familias, corrección manual. No es un transcriptor perfecto de mezclas: cada marcador sigue correspondiendo a una región de audio.
-- Drum Separation Engine: por defecto, extracción dedicada de kick/clap repetitivos mediante coincidencia temporal y coherencia de forma de onda. En otras percusiones Remove hace edición de regiones, no separación de fuentes. SMART REMOVE (BETA), desactivado por defecto, usa máscaras espectrales entrenadas con mezclas de las mismas grabaciones reales y estéreo enlazado; puede alterar otros sonidos o dejar restos. No habilita movimiento independiente de fuentes simultáneas. Modo experimental no disponible por encima de 96 kHz. El registro Other/Unclassified no tiene un stem independiente editable.
+- Groove Engine: detección adaptativa de ataques, swing, humanize, modo Free, bloqueo y transferencia de microtiming desde referencia local. House 2026 y Tech House Groove siguen siendo plantillas originales de diseño; no son plantillas aprendidas automáticamente de masters comerciales. Mantiene la duración y frecuencia de muestreo. Audio de salida PCM 24 bits.
+- Drum Recognition Engine: 15 clases de referencia (kick, clap, snare, tom, crash, rimshot, clave, cowbell, open/closed/generic hat, shaker, conga, bongo y timbale). Clasificador jerárquico más un especialista entrenado con procesamiento de kicks reales. Etiquetado conservador, no garantizado al 95%. Subtipos de hat ambiguos se retienen como hi-hat genérico. Clave, cowbell y rimshot tienen pocos orígenes y no disponen de una validación independiente.
+- Drum Separation Engine: máscara espectral contextual de 64 bandas, entrenamiento supervisado con mezclas de WAV reales reservando fuentes/patrones. Mantiene energía no asignada en el residual. Cada stem estimado tiene su propia detección, marcador y timing. La edición consiste en sumar la diferencia entre el stem editado y el original estimado; no mueve los demás stems ni el residual. El sangrado de separación puede afectar otros instrumentos: no equivale a disponer de las pistas originales. Sin evidencia suficiente no se elimina ni mueve ese instrumento. Motor dedicado de repetición/coherencia kick/clap como fallback, nunca doble sustracción. La máscara beta opera a 32–64 kHz; fuera de este rango, solo edición global y extracción dedicada.
 
-## Uso
-Carga WAV/AIFF/FLAC/MP3, hasta 30 s. La barra de información muestra las etapas reales de análisis en segundo plano. Verifica BPM original; sugerencia basada en nombre/duración, no estimador automático de audio. Zoom 1x–32x, barra de desplazamiento y FIT; ambas formas de onda y las pistas usan la misma rejilla. PREVIEW / ORIGINAL para comparar. Right-click en un marcador para corregir su instrumento; doble clic para bloquear y shift-click para añadir. Free permite arrastrar marcas. Lock Kick, Remove Kick y Remove Clap son controles independientes. RESTORE ALL restaura las categorías. RESET anula el groove. CLEAR LOOP descarga la muestra. Exporta o arrastra el WAV final hacia el DAW. Si el host no acepta drag nativo, exporta a Finder.
+## Controles
+Carga WAV/AIFF/FLAC/MP3 hasta 30 s; análisis en segundo plano. Verifica BPM original; sugerencia basada en nombre/duración, no estimador de tempo automático. Zoom 1x–32x, pan y FIT. PREVIEW / ORIGINAL para comparar. **ISOLATED EDIT (BETA)** se activa si hay stems soportados. APPLY TO selecciona el instrumento y sus parámetros guardados independientemente; All cambia el valor por defecto de los stems sin personalizar. Cambiar la selección no borra el groove anterior. RESET restaura todos los parámetros y categorías. En Free arrastra un marcador de su lane, doble clic para bloquear y shift-click para añadir. La corrección de etiquetas manual está disponible en modo global; no se cambia artificialmente un stem aislado de instrumento sin separarlo de nuevo. Remove resta solo el stem estimado cuando existe. Desactivar aislamiento permite groove del loop completo, no desplazamiento selectivo de una región con otras fuentes. Los instrumentos no soportados permanecen en el original. EXPORT WAV / DRAG TO DAW.
 
-## Corpus y reproducibilidad
-Los dos ZIP privados autorizados contienen 300 WAV, 256 únicos tras deduplicación exacta. 185 archivos con etiquetas suficientemente claras aportaron 2.361 ventanas de eventos. Los demás son mixtos o ambiguos y no se usan como etiquetas independientes. Las grabaciones originales y el banco de entrenamiento no se distribuyen: solo pesos numéricos. Se incluye la metodología y métricas agregadas en `training/real_metrics_07.json`.
-El reconocimiento usa variaciones de pitch (+/-3.2 semitonos), EQ, saturación, amortiguación, reflexiones, ganancia, jitter y mezclas de grabaciones. No se usaron sonidos generados por osciladores/ruido para entrenar los modelos de esta versión.
+## Corpus privado y metodología
+913 WAV de seis ZIP autorizados, 867 archivos únicos por huella del PCM decodificado; 46 duplicados, 203 one-shots candidatos y 664 loops candidatos. 796 archivos etiquetados con suficiente evidencia de carpeta y 6857 ventanas reales extraídas; 71 ambiguos/mixtos inventariados, no usados como eventos de una clase. Se incluyen bancos etiquetados TR-808/TR-909, y los dos nuevos bancos de bongos/congas. No se distribuye ningún WAV ni el banco de ventanas. Solo parámetros numéricos de los modelos.
+Variaciones de tono, EQ, filtros, saturación, ganancia, envolvente, reflexiones, desplazamientos y combinaciones de las grabaciones. No se usaron instrumentos sintéticos ni en entrenamiento ni en las pruebas acústicas de 0.8.
+La primera evaluación reservó una colección completa de bongos; para el modelo ampliado se añadió parte de la colección, reservando grupos de patrones completos identificados por nombre a varios BPM. Fuentes anteriores se agrupan por prefijos de pack. En las cajas de ritmo hay holdout de archivos/grupos de correlación dentro de una colección compartida, no un banco independiente externo. Se reutilizaron benchmarks para comparar diseños; resultados exploratorios, no certificación independiente. Ver `training/real_metrics_08.json`.
+La prueba de edición aislada de mezclas de tres fuentes reales no acredita separación perfecta; residual y bleed siguen siendo posibles. Las pruebas 0.8 incluyen WAV de prueba reservados y sus versiones filtradas/ procesadas, comparación del resultado contra las fuentes reales originales, y comprobación estructural de timing/estado de groves coincidentes. En GitHub CI se ejecuta únicamente la prueba estructural y la validación del host; el material privado no se sube.
+
+### Reproducción del entrenamiento
 ```bash
 python -m pip install numpy scipy scikit-learn
-GROOVE_EXTRACT_ONLY=1 OPENBLAS_NUM_THREADS=2 python training/train_real.py "/ruta/SAMPLES.zip" "/ruta/DATASET.zip"
-OPENBLAS_NUM_THREADS=3 python training/train_hierarchy.py
-OPENBLAS_NUM_THREADS=3 python training/train_masks_real.py
+python training/prepare_real08.py /ruta/SAMPLES.zip "/ruta/THE GROOVE — DATASET 02.zip" "/ruta/808 SAMPLES.zip" "/ruta/909 SAMPLES.zip" "/ruta/BONGOS AND CONGAS DATA 2.zip" "/ruta/BONGOS SAMPLES DATA 2.zip"
+python training/extend_bongo08.py
+GROOVE08_BASELINE=1 OPENBLAS_NUM_THREADS=3 python training/train_recognition08.py
+OPENBLAS_NUM_THREADS=3 python training/train_recognition08.py
+OPENBLAS_NUM_THREADS=3 python training/train_masks08.py
+python training/assemble_models08.py
 ```
-Separación por grupo de origen inferido antes de aumentar datos. Los grupos se reservan para validación/prueba; el conjunto de prueba se reutilizó para comparar diseños, por lo que son resultados exploratorios, no una prueba independiente definitiva. 74.5% top-1 de familia en 494 ventanas reales reservadas y 78.4% por archivo (37). La familia clap rindió bien; snare presentó baja sensibilidad. No se ha resuelto fiable y universalmente la distinción open/closed hats y el motor se abstiene cuando la cola o la clasificación no ofrecen evidencia suficiente. El modelo de separación es experimental; la prueba en mezclas derivadas de archivos reales no sustituye pruebas de escucha ni demuestra transparencia en loops completos. No se entrenó un modelo de kick por falta de one-shots de kick aislados. No se ha validado una referencia 808 completa.
-El código `training/train_offgrid.py` y los pesos de la beta 0.6 permanecen solamente como historial; no se incluyen en el motor compilado de 0.7.
+El material privado derivado se excluye por gitignore. Para el benchmark inicial cross-bank, entrenar antes de ejecutar extend_bongo08.py. Los materiales y modelos de versiones antiguas no se enlazan, y las pruebas históricas de instrumentos generados no se ejecutan en 0.8.
 
-## Build y verificación
+## Build
 ```bash
 cmake -S . -B engine-build -DGROOVE_ENGINE_ONLY=ON
 cmake --build engine-build
 ctest --test-dir engine-build --output-on-failure
 ```
-Para Mac Apple Silicon, el workflow de GitHub genera VST3 y AU con JUCE, prueba DSP, verifica arquitectura y firma ad hoc (no notarización). Instala copiando los bundles a las carpetas estándar de plugins; escanea en FL Studio. No se requiere CMake para cargar los bundles compilados. Requiere pruebas en hardware y FL Studio, incluidas compatibilidad de drag, UI y escucha de loops reales autorizados.
+Workflow de macOS Apple Silicon construye VST3 y Audio Unit con JUCE, valida estructura, arquitectura, instalación y carga nativa. Firma ad hoc, sin notarización Apple. No se requiere CMake para instalar. FL Studio, escucha/arras­tre en hardware real y aceptación de Gatekeeper deben verificarse con el usuario.

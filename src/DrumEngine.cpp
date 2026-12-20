@@ -190,6 +190,10 @@ DrumAnalysis analyseGridDrums(const Audio& a,double sr,double bpm,bool allowKick
     if(allowKick){
         auto low=band(a,sr,0,180);
         auto candidates=findCandidates(a,low,sr,bpm,true,0);
+        candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[&](const Candidate& c){
+            auto p=recogniseAt(a,sr,c.pos);
+            return p[9]<.20f&&std::max({p[6],p[7],p[10]})>.85f;
+        }),candidates.end());
         std::vector<double> offsets;
         for(auto c:candidates)offsets.push_back(c.pos-c.beat*sr*60./bpm);
         double phase=median(offsets);result.phaseMs=phase/sr*1000.;
