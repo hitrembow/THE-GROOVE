@@ -1,1 +1,1 @@
-# THE-GROOVE
+# THE GROOVE — OFFGRID Audio\n\nPrivate development repository for the native macOS VST3/AU beta. The code includes House, Free and Groove Extract modes; no sample or track audio is stored here. The GitHub Actions macOS build runs engine tests and packages native arm64 plugin bundles. The beta is ad-hoc signed, not notarized; FL Studio integration has not yet been verified.\n

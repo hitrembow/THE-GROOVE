@@ -1,0 +1,42 @@
+#pragma once
+#include <vector>
+#include <cstddef>
+#include <cstdint>
+#include <array>
+#include <optional>
+#include <string>
+
+namespace groove {
+using Audio = std::vector<std::vector<float>>;
+enum class Profile { Auto, Hats, Shakers, Percussion };
+enum class Preset { Straight, Underground, Latin, UKShuffle, Funky, Loose, Tight, House2026, TechHouseGroove };
+struct GrooveMap {
+    std::array<double,16> offsets{};       // fraction of a sixteenth, relative to reference phase
+    std::array<double,16> confidence{};    // 0..1, heuristic evidence, not probability
+    std::array<int,16> observations{};
+    double referenceBpm=128, phaseMs=0;
+    int hitsUsed=0;
+    bool valid=false;
+};
+struct Hit {
+    int sample = 0;
+    float confidence = 0, bass = 0;
+    bool locked = false;
+    double manualMs = 0;
+};
+struct Settings {
+    double bpm = 128, swing = 58, strength = 85, humanize = 0;
+    int divisions = 4; // subdivisions per quarter note (4=1/16)
+    bool freeMode = false, referenceMode = false, lockKicks = true;
+    GrooveMap reference;
+    Preset preset = Preset::Underground;
+    uint32_t seed = 41;
+};
+std::optional<double> tempoHintFromFilename(const std::string&,double durationSeconds);
+std::vector<Hit> detect(const Audio&, double sr, Profile = Profile::Auto, double sensitivity = 55);
+GrooveMap extractGroove(const Audio&,double sr,double bpm);
+GrooveMap genreGroove(Preset);
+double offsetMs(const Hit&, std::size_t hitIndex, double sr, const Settings&);
+std::vector<int> targets(const std::vector<Hit>&, int length, double sampleRate, const Settings&);
+Audio render(const Audio&, const std::vector<Hit>&, double sr, const Settings&);
+}

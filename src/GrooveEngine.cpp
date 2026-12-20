@@ -1,0 +1,389 @@
+#include "GrooveEngine.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <complex>
+#include <cctype>
+#include <limits>
+#include <numeric>
+namespace groove {
+namespace {
+constexpr double pi = 3.14159265358979323846;
+template <class T> T clamp(T v,T lo,T hi) {return std::max(lo,std::min(hi,v));}
+void fft(std::vector<std::complex<double>>& a) {
+    const size_t n=a.size();
+    for(size_t i=1,j=0;i<n;++i){size_t bit=n>>1; for(;j&bit;bit>>=1) j^=bit; j^=bit; if(i<j) std::swap(a[i],a[j]);}
+    for(size_t len=2;len<=n;len<<=1){
+        const std::complex<double> w0=std::polar(1.0,-2*pi/len);
+        for(size_t i=0;i<n;i+=len){std::complex<double> w=1;for(size_t j=0;j<len/2;++j){auto u=a[i+j],v=a[i+j+len/2]*w;a[i+j]=u+v;a[i+j+len/2]=u-v;w*=w0;}}
+    }
+}
+float energyAt(const Audio& a,int pos) {
+    float e=0; if(pos<0||pos>=static_cast<int>(a[0].size())) return 0;
+    for(const auto& ch:a)e+=std::abs(ch[pos]);
+    return e/a.size();
+}
+uint32_t randHash(uint32_t x){x^=x>>16; x*=0x7feb352du; x^=x>>15; x*=0x846ca68bu;return x^(x>>16);}
+bool good(const Audio& a){return !a.empty()&&!a[0].empty()&&std::all_of(a.begin(),a.end(),[&](const auto& ch){return ch.size()==a[0].size();});}
+}
+std::optional<double> tempoHintFromFilename(const std::string& name,double durationSeconds){
+    if(!std::isfinite(durationSeconds)||durationSeconds<=0)return {};
+    const std::array<int,12> supportedBeats{1,2,3,4,6,8,12,16,24,32,48,64};
+    std::vector<std::pair<double,double>> candidates;
+    for(size_t i=0;i<name.size();){
+        if(!std::isdigit(static_cast<unsigned char>(name[i]))){++i;continue;}
+        int val=0,digits=0;
+        while(i<name.size()&&std::isdigit(static_cast<unsigned char>(name[i]))){
+            if(digits<4)val=val*10+(name[i]-'0');
+            ++digits;++i;
+        }
+        if(digits<2||digits>3||val<65||val>180)continue;
+        if(std::any_of(candidates.begin(),candidates.end(),[&](const auto& c){return c.second==val;}))continue;
+        double beats=durationSeconds*val/60.,err=100;
+        for(int beatsInLoop:supportedBeats)err=std::min(err,std::abs(beats-beatsInLoop)/std::max(beats,1.));
+        bool explicitlyTagged=i+3<=name.size()&&std::tolower(static_cast<unsigned char>(name[i]))=='b'
+            &&std::tolower(static_cast<unsigned char>(name[i+1]))=='p'
+            &&std::tolower(static_cast<unsigned char>(name[i+2]))=='m';
+        if(err<.025||(explicitlyTagged&&err*durationSeconds<=.075))candidates.emplace_back(err,val);
+    }
+    if(candidates.empty())return {};
+    std::sort(candidates.begin(),candidates.end());
+    if(candidates.size()>1&&candidates[1].first-candidates[0].first<.01)return {}; // ambiguous
+    return candidates[0].second;
+}
+std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitivity){
+    if(!good(a)||sr<8000) return {};
+    const int n=static_cast<int>(a[0].size());
+    if(n<8)return {};
+    int N=512; while(N<sr*.018)N*=2;
+    const int hop=std::max(32,static_cast<int>(sr*.0025)), bins=N/2;
+    const size_t frames=static_cast<size_t>((n+hop-1)/hop)+1;
+    std::vector<double> flux(frames), low(frames);
+    std::vector<double> prev(bins), mag(bins), window(N);
+    std::vector<std::complex<double>> f(N);
+    for(int j=0;j<N;++j) window[j]=.5-.5*std::cos(2*pi*j/(N-1));
+    std::array<double,5> weights{1.,1.,1.,1.,1.};
+    if(profile==Profile::Hats)weights={.15,.25,.6,1.2,1.6};
+    if(profile==Profile::Shakers)weights={.1,.3,.85,1.3,1.3};
+    if(profile==Profile::Percussion)weights={1.2,1.3,1.25,1.,.55};
+    for(size_t k=0;k<frames;++k){
+        int center=static_cast<int>(k)*hop;
+        std::fill(mag.begin(),mag.end(),0.);
+        for(const auto& ch:a){
+            for(int j=0;j<N;++j){int idx=center+j-N/2;f[j]=(idx>=0&&idx<n?ch[idx]:0.f)*window[j];}
+            fft(f);
+            for(int j=1;j<bins;++j)mag[j]+=std::norm(f[j]);
+        }
+        double sum=0,bass=0,all=0;
+        for(int j=1;j<bins;++j){
+            double hz=j*sr/N; int band=hz<180?0:hz<700?1:hz<2500?2:hz<6500?3:4;
+            double power=mag[j];
+            if(hz<200)bass+=power;
+            all+=power;
+            const double cur=std::log1p(30*std::sqrt(power/a.size())/N);
+            sum+=weights[band]*std::max(0.,cur-prev[j])/(band==0?1.:std::sqrt(static_cast<double>(j)));
+            prev[j]=cur;
+        }
+        flux[k]=sum; low[k]=all>1e-12?bass/all:0;
+    }
+    const double highest=*std::max_element(flux.begin(),flux.end());
+    if(highest<1e-7)return {};
+    sensitivity=clamp(sensitivity,0.,100.);
+    const int radius=std::max(4,int(.085*sr/hop));
+    const int minSep=std::max(1,int((profile==Profile::Hats?.020:.028)*sr));
+    std::vector<Hit> result;
+    for(size_t k=0;k<frames;++k){
+        double v=flux[k];
+        if(v<highest*(.025-.00020*sensitivity))continue;
+        if((k>0&&flux[k-1]>=v)||(k+1<frames&&flux[k+1]>v))continue;
+        std::vector<double> local;
+        for(int j=std::max(0,int(k)-radius);j<=std::min(int(frames)-1,int(k)+radius);++j)if(std::abs(j-int(k))>2)local.push_back(flux[j]);
+        if(local.empty())continue;
+        auto mid=local.begin()+local.size()/2;
+        std::nth_element(local.begin(),mid,local.end());
+        const double median=*mid;
+        if(v<median*(3.25-.021*sensitivity)+highest*.007)continue;
+        // Seek the first meaningful amplitude rise near the spectral-flux peak.
+        int center=int(k)*hop;
+        int left=std::max(0,center-int(.014*sr)),right=std::min(n-1,center+int(.021*sr));
+        const int smooth=std::max(1,int(.0015*sr));
+        auto avg=[&](int p){double e=0;for(int j=0;j<smooth;++j)e+=energyAt(a,p+j);return e/smooth;};
+        double maxE=0,base=avg(left-smooth);
+        for(int p=left;p<=right;p+=std::max(1,smooth/3))maxE=std::max(maxE,avg(p));
+        const double threshold=std::max(maxE*.13,base+(maxE-base)*.16);
+        int start=clamp(center,0,n-1);
+        for(int p=left;p<=right;p+=std::max(1,smooth/5))if(avg(p)>=threshold){start=clamp(p,0,n-1);break;}
+        double bass=0;for(size_t j=k;j<std::min(frames,k+5);++j)bass=std::max(bass,low[j]);
+        Hit hit{start,float(clamp(v/highest,0.,1.)),float(bass),false,0};
+        if(!result.empty()&&start-result.back().sample<minSep){
+            if(hit.confidence>result.back().confidence*1.25f)result.back()=hit;
+        }else result.push_back(hit);
+    }
+    std::sort(result.begin(),result.end(),[](auto& x,auto& y){return x.sample<y.sample;});
+    return result;
+}
+namespace {
+double median(std::vector<double> values) {
+    if(values.empty())return 0;
+    std::sort(values.begin(),values.end());auto n=values.size();
+    return n%2?values[n/2]:(values[n/2-1]+values[n/2])*.5;
+}
+Audio bandForGroove(const Audio& a,double sr,double hz,bool high){
+    Audio out=a;
+    double pole=std::exp(-2*pi*hz/sr);
+    // Two cascaded one-pole filters for stable band weighting. The same
+    // filter settings are applied on each channel independently.
+    for(auto& channel:out)for(int stage=0;stage<2;++stage){
+        double state=0,previous=0;
+        for(auto& v:channel){
+            double x=v;
+            if(high)state=pole*(state+x-previous);
+            else state=(1-pole)*x+pole*state;
+            previous=x;v=float(state);
+        }
+    }
+    return out;
+}
+}
+GrooveMap extractGroove(const Audio& a,double sr,double bpm){
+    GrooveMap map;
+    if(!good(a)||sr<8000||!std::isfinite(bpm)||bpm<60||bpm>200)return map;
+    map.referenceBpm=bpm;
+    const double beat=60000./bpm, unit=beat/4;
+    if(a[0].size()/sr*1000<beat*2)return map;
+    // Estimate global phase from upper-band attacks modulo the 16th grid.
+    // MP3 reference clips often include codec priming or a globally offset
+    // cut. That common delay is NOT musical swing.
+    auto tops=bandForGroove(a,sr,1200,true);
+    auto events=detect(tops,sr,Profile::Hats,63);
+    double cx=0,sy=0,weight=0;
+    for(const auto& h:events){
+        double w=std::sqrt(std::max(.0f,h.confidence));
+        double angle=2*pi*h.sample*1000./sr/unit;
+        cx+=w*std::cos(angle);sy+=w*std::sin(angle);weight+=w;
+    }
+    if(weight<=0||std::hypot(cx,sy)/weight<.30)return map;
+    double phase=std::atan2(sy,cx)*unit/(2*pi);
+    // Refine from actual quarter positions. This prevents a pronounced
+    // long/short swing from shifting all extracted slots together.
+    std::vector<double> anchor;
+    for(const auto& h:events){
+        double relative=(h.sample*1000./sr-phase)/unit;
+        long step=std::lround(relative);
+        if(step>=0&&step%4==0&&std::abs(relative-step)<.32&&h.confidence>.055f)
+            anchor.push_back((relative-step)*unit);
+    }
+    if(anchor.size()>=2){
+        double m=median(anchor);std::vector<double> deviations;
+        for(double r:anchor)deviations.push_back(std::abs(r-m));
+        if(median(deviations)<unit*.14)phase+=m;
+    }
+    map.phaseMs=phase;
+    // Keep only one prominent candidate for any actual sixteenth occurrence.
+    // Avoid having a dense roll dominate the groove profile.
+    struct Pick {long step;double res,quality;};
+    std::vector<Pick> picks;
+    for(auto h:events){
+        double time=h.sample*1000./sr-phase;
+        long step=std::lround(time/unit);
+        double r=time/unit-step;
+        if(step<0||std::abs(r)>.39||h.confidence<.024f)continue;
+        if(!picks.empty()&&picks.back().step==step){
+            if(h.confidence>picks.back().quality)picks.back()={step,r,h.confidence};
+        }else picks.push_back({step,r,h.confidence});
+    }
+    std::array<std::vector<double>,16> perBar;
+    std::array<std::vector<double>,4> perBeat;
+    for(const auto& p:picks){
+        perBar[size_t(p.step%16)].push_back(p.res);
+        perBeat[size_t(p.step%4)].push_back(p.res);
+    }
+    map.hitsUsed=int(picks.size());
+    int supported=0;
+    for(size_t q=0;q<16;++q){
+        auto& bar=perBar[q];auto& pulse=perBeat[q%4];
+        map.observations[q]=int(bar.size());
+        const auto& group=bar.size()>=2?bar:pulse;
+        if(group.size()<(bar.size()>=2?2u:3u))continue;
+        double m=median(group);std::vector<double> deviations;
+        for(double r:group)deviations.push_back(std::abs(r-m));
+        double mad=median(deviations);
+        // Reject highly inconsistent groupings rather than force a rhythm.
+        if(mad>.115)continue;
+        double confidence=std::min(1.,.50+.1*group.size())*(1.-std::min(.6,mad*4.));
+        if(bar.size()<2)confidence*=.84;
+        map.offsets[q]=clamp(m,-.30,.30);
+        map.confidence[q]=confidence;
+        if(confidence>=.35)++supported;
+    }
+    map.valid=supported>=4&&map.hitsUsed>=6&&std::abs(phase)<=unit*.42;
+    return map;
+}
+GrooveMap genreGroove(Preset preset){
+    GrooveMap map;
+    // Populated from cross-track robust aggregates, never from one track.
+    std::array<double,4> pattern{};
+    if(preset==Preset::House2026)pattern={0,.1560,-.0022,-.0211};
+    else if(preset==Preset::TechHouseGroove)pattern={0,.0501,-.0126,.0067};
+    else return map;
+    for(size_t i=0;i<16;++i){map.offsets[i]=pattern[i%4];map.confidence[i]=.8;}
+    map.valid=true;return map;
+}
+double offsetMs(const Hit& h,std::size_t index,double sr,const Settings& s){
+    if(h.locked||sr<=0)return 0;
+    const double bpm=clamp(s.bpm,40.,250.),unit=60000./bpm/std::max(1,s.divisions),pos=h.sample*1000./sr;
+    const long step=std::lround(pos/unit);
+    const int q=int((step%4+4)%4);
+    if(s.freeMode)return clamp(h.manualMs,-500.,500.);
+    if(s.lockKicks&&h.bass>.63f&&std::abs(pos-std::round(pos/(60000./bpm))*(60000./bpm))<30.)return 0;
+    const bool genre=s.preset==Preset::House2026||s.preset==Preset::TechHouseGroove;
+    if(s.referenceMode||genre){
+        // Reference timing is defined on a 16th-note grid. Confidence gates
+        // unsupported slots rather than changing the strength control.
+        GrooveMap map=s.referenceMode?s.reference:genreGroove(s.preset);
+        if(!map.valid)return 0;
+        const double refUnit=60000./bpm/4.;long refStep=std::lround(pos/refUnit);
+        int slot=int((refStep%16+16)%16);
+        double current=pos/refUnit-refStep;
+        if(std::abs(current)>.39||map.confidence[size_t(slot)]<.35)return 0;
+        double desired=map.offsets[size_t(slot)];
+        // Current House presets have a Swing knob that adjusts alternating
+        // subdivisions around the learned pattern, centered at 50%.
+        if(genre&&!s.referenceMode&&refStep%2)desired=clamp(desired+(2*s.swing/100.-1.),-.38,.38);
+        double rnd=(double(randHash(s.seed+uint32_t(index)*0x9e3779b9u))/4294967295.0)*2-1;
+        // Curated House presets layer a pocket onto the native microtiming.
+        // Extract mode instead transfers the reference's target position.
+        double ms=(s.referenceMode?desired-current:desired)*refUnit+h.manualMs;
+        return (ms+rnd*clamp(s.humanize,0.,100.)*.10)*clamp(s.strength,0.,100.)/100.;
+    }
+    // Swing uses the conventional long/short subdivision pair ratio.
+    double amount=(step%2!=0)?unit*(2*clamp(s.swing,50.,75.)/100.-1):0.;
+    std::array<double,4> pattern{};
+    switch(s.preset){
+        case Preset::Straight: pattern={0,0,0,0}; break;
+        case Preset::Underground: pattern={0,0,-.018,.012};break;
+        case Preset::Latin: pattern={0,-.025,.035,-.012};break;
+        case Preset::UKShuffle:pattern={0,.018,0,.026};break;
+        case Preset::Funky:pattern={0,.025,-.03,.035};break;
+        case Preset::Loose:pattern={0,-.028,.024,.021};break;
+        case Preset::Tight:pattern={0,0,0,-.008};break;
+        case Preset::House2026: case Preset::TechHouseGroove:break;
+    }
+    // Preserve native microtiming by ADDING offsets, never snap to grid.
+    amount+=pattern[q]*unit;
+    double rnd=(double(randHash(s.seed+uint32_t(index)*0x9e3779b9u))/4294967295.0)*2-1;
+    amount+=rnd*clamp(s.humanize,0.,100.)*.10; // max +/-10 ms
+    return (amount+h.manualMs)*clamp(s.strength,0.,100.)/100.;
+}
+std::vector<int> targets(const std::vector<Hit>& hits,int length,double sr,const Settings& s) {
+    std::vector<int> t;
+    if(length<=0)return t;
+    t.reserve(hits.size());
+    const int sep=std::max(1,int(sr*.004));
+    for(std::size_t i=0;i<hits.size();++i){
+        int lower=i?std::min(length-1,t.back()+sep):0;
+        int upper=i+1<hits.size()?std::max(lower,hits[i+1].sample-sep):length-1;
+        upper=clamp(upper,lower,length-1);
+        t.push_back(clamp(hits[i].sample+int(std::lround(offsetMs(hits[i],i,sr,s)*sr/1000)),lower,upper));
+    }return t;
+}
+namespace {
+// Stereo-linked waveform-similarity overlap/add. Fixed-rate reads maintain
+// the local pitch; shared offsets preserve the stereo image.
+// Work on the decay after the protected attack, not on the attack itself.
+void stretchTail(const Audio& a, Audio& out, int src, int srcLen, int dst, int dstLen, double sr) {
+    if(srcLen<=0||dstLen<=0)return;
+    const int channels=int(a.size());
+    auto copy=[&](int count){for(int c=0;c<channels;++c)for(int j=0;j<count;++j)out[c][dst+j]=a[c][src+j];};
+    if(srcLen==dstLen){copy(srcLen);return;}
+    const int grain=std::min({srcLen,dstLen,std::max(16,int(sr*.018))});
+    if(grain<8){
+        // Sub-millisecond region: copy the nearest available sample.
+        for(int c=0;c<channels;++c)for(int j=0;j<dstLen;++j)out[c][dst+j]=a[c][src+std::min(j,srcLen-1)];
+        return;
+    }
+    const int hop=std::max(1,grain/2),maxStart=srcLen-grain;
+    const int search=std::min(maxStart,int(sr*.0035)),stride=std::max(1,int(sr/12000.));
+    const int lastOut=dstLen-grain;
+    copy(grain);
+    if(lastOut<=0){
+        // Shrinking a very short tail: blend its middle towards the source ending.
+        if(srcLen>grain)for(int c=0;c<channels;++c)for(int j=0;j<dstLen;++j){
+            double mix=double(j)/std::max(1,dstLen-1);
+            out[c][dst+j]=float((1.-mix)*a[c][src+j]+mix*a[c][src+srcLen-dstLen+j]);
+        }
+        return;
+    }
+    int previous=0;
+    for(int pos=std::min(hop,lastOut);;pos=std::min(pos+hop,lastOut)){
+        int overlap=std::max(0,previous+grain-pos);
+        int expected=clamp(int(std::lround(double(pos)*maxStart/lastOut)),0,maxStart);
+        int best=expected;
+        if(pos!=lastOut && overlap>=8 && search>0){
+            double bestScore=-2;
+            for(int candidate=std::max(0,expected-search);candidate<=std::min(maxStart,expected+search);candidate+=stride){
+                double dot=0,ex=0,ey=0;
+                for(int c=0;c<channels;++c)for(int j=0;j<overlap;j+=stride){
+                    double x=out[c][dst+pos+j],y=a[c][src+candidate+j];
+                    dot+=x*y;ex+=x*x;ey+=y*y;
+                }
+                double score=dot/std::sqrt(ex*ey+1.e-20)-.08*std::abs(candidate-expected)/std::max(1,search);
+                if(score>bestScore){bestScore=score;best=candidate;}
+            }
+        }
+        for(int c=0;c<channels;++c)for(int j=0;j<grain;++j){
+            float sample=a[c][src+best+j];
+            if(j<overlap){
+                float w=float(j+1)/float(overlap+1);
+                out[c][dst+pos+j]=out[c][dst+pos+j]*(1-w)+sample*w;
+            }else out[c][dst+pos+j]=sample;
+        }
+        if(pos==lastOut)break;
+        previous=pos;
+    }
+}
+}
+Audio render(const Audio& a,const std::vector<Hit>& hits,double sr,const Settings& s){
+    if(!good(a)||hits.empty()||sr<8000)return a;
+    const int n=int(a[0].size());
+    const auto t=targets(hits,n,sr,s);
+    bool changed=false;for(size_t i=0;i<t.size();++i)changed|=t[i]!=hits[i].sample;
+    if(!changed)return a; // exact null at zero intensity
+    Audio out(a.size(),std::vector<float>(n,0));
+    // Boundaries are just before each attack so even the pre-transient travels.
+    // Pitch-preserving OLA adjusts decay durations instead of inserting silence.
+    const int pre=std::max(1,int(sr*.002)),attack=std::max(1,int(sr*.016));
+    const int deClick=std::max(1,int(sr*.0007));
+    std::vector<int> srcEdges{0},dstEdges{0};
+    for(size_t k=0;k<hits.size();++k){
+        int lead=std::min({pre,hits[k].sample,t[k]});
+        int src=clamp(hits[k].sample-lead,0,n),dst=clamp(t[k]-lead,0,n);
+        if(src>=srcEdges.back()&&dst>=dstEdges.back()&&(src>srcEdges.back()||dst>dstEdges.back())){srcEdges.push_back(src);dstEdges.push_back(dst);}
+    }
+    srcEdges.push_back(n);dstEdges.push_back(n);
+    for(size_t k=0;k+1<srcEdges.size();++k){
+        int src=srcEdges[k],dst=dstEdges[k],sl=srcEdges[k+1]-src,dl=dstEdges[k+1]-dst;
+        if(sl<=0||dl<=0)continue;
+        if(sl==dl){
+            for(size_t c=0;c<a.size();++c)std::copy_n(a[c].begin()+src,sl,out[c].begin()+dst);
+        }else{
+            // The first short region after each marker is copied verbatim.
+            // For a dense roll, leave enough room for both the attack and its tail.
+            int protectedSamples=std::min({attack+pre,sl*2/5,dl*2/5});
+            for(size_t c=0;c<a.size();++c)std::copy_n(a[c].begin()+src,protectedSamples,out[c].begin()+dst);
+            stretchTail(a,out,src+protectedSamples,sl-protectedSamples,dst+protectedSamples,dl-protectedSamples,sr);
+        }
+    }
+    // Repair any seam between different source offsets with short, stereo-linked
+    // ramp blending. Keep attacks intact: the blend finishes before the onset.
+    for(size_t k=1;k+1<dstEdges.size();++k){
+        int d=dstEdges[k], b=srcEdges[k], width=std::min({deClick,d-dstEdges[k-1],b});
+        if(width<=0)continue;
+        for(size_t c=0;c<a.size();++c)for(int j=0;j<width;++j){
+            double blend=.5-.5*std::cos(pi*(j+1)/(width+1));
+            out[c][d-width+j]=float((1-blend)*out[c][d-width+j]+blend*a[c][b-width+j]);
+        }
+    }
+    return out;
+}
+}
