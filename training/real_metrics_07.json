@@ -1,0 +1,215 @@
+{
+  "raw_wav": 300,
+  "unique_wav": 256,
+  "duplicate_wav": 44,
+  "one_shot_candidates": 25,
+  "loop_candidates": 231,
+  "labelled_files": 185,
+  "source_event_windows": 2361,
+  "class_order": [
+    "OpenHat",
+    "ClosedHat",
+    "HiHat",
+    "Shaker",
+    "Clap",
+    "Snare",
+    "Conga",
+    "Bongo",
+    "Timbale"
+  ],
+  "split_source_files": [
+    [
+      16,
+      8,
+      7,
+      29,
+      22,
+      11,
+      13,
+      10,
+      5
+    ],
+    [
+      4,
+      1,
+      3,
+      4,
+      5,
+      2,
+      4,
+      3,
+      1
+    ],
+    [
+      6,
+      2,
+      2,
+      7,
+      4,
+      3,
+      6,
+      5,
+      2
+    ]
+  ],
+  "family_train_variants": 20000,
+  "subtype_train_variants": 10000,
+  "recognition": {
+    "family": {
+      "augmented_macro_f1": 0.6489419898182449,
+      "by_family": {
+        "Hat": {
+          "precision": 0.6580188679245284,
+          "recall": 0.687192118226601,
+          "f1": 0.672289156626506,
+          "threshold": 0.5
+        },
+        "Shaker": {
+          "precision": 0.6477794793261868,
+          "recall": 0.7594254937163375,
+          "f1": 0.6991735537190082,
+          "threshold": 0.5
+        },
+        "Clap": {
+          "precision": 0.9090909090909091,
+          "recall": 0.9163987138263665,
+          "f1": 0.9127301841473179,
+          "threshold": 0.6000000000000001
+        },
+        "Snare": {
+          "precision": 0.8921568627450981,
+          "recall": 0.30282861896838603,
+          "f1": 0.45217391304347826,
+          "threshold": 0.7250000000000002
+        },
+        "Conga": {
+          "precision": 0.5620437956204379,
+          "recall": 0.6179775280898876,
+          "f1": 0.5886850152905199,
+          "threshold": 0.5
+        },
+        "Bongo": {
+          "precision": 0.6190476190476191,
+          "recall": 0.35800344234079173,
+          "f1": 0.4536532170119956,
+          "threshold": 0.5
+        },
+        "Timbale": {
+          "precision": 0.8974358974358975,
+          "recall": 0.6649395509499136,
+          "f1": 0.7638888888888888,
+          "threshold": 0.5
+        }
+      },
+      "real_event_count": 494,
+      "real_event_top1": 0.7449392712550608,
+      "real_event_coverage": 0.9271255060728745,
+      "real_event_accepted_accuracy": 0.7729257641921398,
+      "real_file_count": 37,
+      "real_file_top1": 0.7837837837837838,
+      "confusion_real_event": [
+        [
+          82,
+          44,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          6,
+          117,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          17,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          5,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          85,
+          12,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          56,
+          28,
+          2
+        ],
+        [
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          34
+        ]
+      ]
+    },
+    "hat_subtype": {
+      "augmented_macro_f1": 0.5480314668413946,
+      "augmented_accuracy": 0.6144117647058823,
+      "augmented_coverage_at_73": 0.966764705882353,
+      "augmented_accuracy_accepted": 0.6172801947064193,
+      "real_event_count": 91,
+      "real_event_top1": 0.6373626373626373,
+      "real_event_coverage": 1.0,
+      "real_event_accepted_accuracy": 0.6373626373626373,
+      "real_file_count": 8,
+      "real_file_top1": 0.75,
+      "confusion_real_event": [
+        [
+          58,
+          1
+        ],
+        [
+          32,
+          0
+        ]
+      ]
+    },
+    "notes": "Source packs are disjoint by inferred prefix and exact WAV deduplication. Reused the initial holdout to compare redesigned models; this is exploratory, not a fully independent final test. Labels are weak folder-level labels. No claim for commercial full-mix accuracy."
+  },
+  "mask": {
+    "train_windows": 22000,
+    "validation_windows": 3500,
+    "test_windows": 4000,
+    "best_epoch": 3,
+    "heldout_weighted_cross_entropy": 1.485611081123352,
+    "uniform_baseline_cross_entropy": 2.1972245773362196,
+    "note": "Known mixtures from distinct held-out audio source groups; class labels weak. Mask score is not audible quality or proof of isolation on real mixed loops; experimental only. No kick class."
+  },
+  "native_parity": {
+    "events": 494,
+    "top1_agreement": 1.0,
+    "mean_abs_probability_difference": 1.95785e-05,
+    "max_abs_probability_difference": 0.00158012
+  }
+}

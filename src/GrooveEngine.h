@@ -9,7 +9,7 @@
 namespace groove {
 using Audio = std::vector<std::vector<float>>;
 enum class Profile { Auto, Hats, Shakers, Percussion };
-enum class Instrument { All, Unknown, Kick, HiHat, Shaker, Conga, Bongo, Timbale, HandDrum, TopPerc, Clap };
+enum class Instrument { All, Unknown, Kick, HiHat, Shaker, Conga, Bongo, Timbale, HandDrum, TopPerc, Clap, OpenHat, ClosedHat, Snare, Count };
 const char* instrumentName(Instrument);
 const char* instrumentShort(Instrument);
 bool instrumentMatches(Instrument filter,Instrument actual);
@@ -33,7 +33,7 @@ struct Hit {
     Instrument instrument=Instrument::Unknown;
     float instrumentConfidence=0;
     bool instrumentManual=false;
-    std::array<float,8> classPresence{};
+    std::array<float,9> classPresence{};
 };
 struct Settings {
     double bpm = 128, swing = 58, strength = 85, humanize = 0;
@@ -41,7 +41,7 @@ struct Settings {
     bool freeMode = false, referenceMode = false, lockKicks = true, allowBassLock=true;
     GrooveMap reference;
     bool removeKick=false, removeClap=false, lockClaps=true;
-    std::array<bool,11> removed{};
+    std::array<bool,size_t(Instrument::Count)> removed{};
     Instrument applyTo=Instrument::All;
     Preset preset = Preset::Underground;
     uint32_t seed = 41;

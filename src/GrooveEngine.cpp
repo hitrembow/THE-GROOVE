@@ -31,7 +31,10 @@ const char* instrumentName(Instrument v){
     switch(v){
         case Instrument::All:return "All instruments";
         case Instrument::Kick:return "Kick";
-        case Instrument::Clap:return "Clap / Snare";
+        case Instrument::Clap:return "Clap";
+        case Instrument::Snare:return "Snare";
+        case Instrument::OpenHat:return "Open hi-hat";
+        case Instrument::ClosedHat:return "Closed hi-hat";
         case Instrument::HiHat:return "Hi-hat";
         case Instrument::Shaker:return "Shaker";
         case Instrument::Conga:return "Conga";
@@ -46,6 +49,9 @@ const char* instrumentShort(Instrument v){
     switch(v){
         case Instrument::Kick:return "KICK";
         case Instrument::Clap:return "CLAP";
+        case Instrument::Snare:return "SNARE";
+        case Instrument::OpenHat:return "OPEN HAT";
+        case Instrument::ClosedHat:return "CLOSED HAT";
         case Instrument::HiHat:return "HAT";
         case Instrument::Shaker:return "SHAKER";
         case Instrument::Conga:return "CONGA";
@@ -59,7 +65,7 @@ const char* instrumentShort(Instrument v){
 bool instrumentMatches(Instrument filter,Instrument actual){
     if(filter==Instrument::All||filter==actual)return true;
     if(filter==Instrument::HandDrum&&(actual==Instrument::Conga||actual==Instrument::Bongo))return true;
-    if(filter==Instrument::TopPerc&&(actual==Instrument::HiHat||actual==Instrument::Shaker))return true;
+    if(filter==Instrument::TopPerc&&(actual==Instrument::HiHat||actual==Instrument::OpenHat||actual==Instrument::ClosedHat||actual==Instrument::Shaker))return true;
     return false;
 }
 InstrumentFeatures instrumentFeatures(const Audio& a,double sr,int onset){
@@ -113,17 +119,31 @@ InstrumentFeatures instrumentFeatures(const Audio& a,double sr,int onset){
 }
 void classifyInstruments(const Audio& a,double sr,std::vector<Hit>& hits,bool allowKick){
     if(!good(a)||sr<8000)return;
-    for(auto& h:hits){
-        if(h.instrumentManual)continue;
-        auto p=recogniseAt(a,sr,h.sample);
-        if(!allowKick)p[0]=0;
+    for(size_t i=0;i<hits.size();++i){
+        auto& h=hits[i]; if(h.instrumentManual)continue;
+        int next=i+1<hits.size()?hits[i+1].sample:int(a[0].size());
+        auto p=recogniseAt(a,sr,h.sample,next);
         h.classPresence=p;
-        auto best=std::max_element(p.begin(),p.end());
+        auto best=std::max_element(p.begin()+2,p.end());
         auto index=size_t(best-p.begin());
         h.instrument=Instrument::Unknown;h.instrumentConfidence=*best;
-        if(*best>=.65f&&index<7)h.instrument=modelClasses[index];
-        else if(std::max(p[3],p[4])>=.55f&&p[3]+p[4]>=.84f){h.instrument=Instrument::HandDrum;h.instrumentConfidence=std::max(p[3],p[4]);}
-        else if(std::max(p[1],p[2])>=.55f&&p[1]+p[2]>=.84f){h.instrument=Instrument::TopPerc;h.instrumentConfidence=std::max(p[1],p[2]);}
+        if(*best>=recognitionThreshold(modelClasses[index]))h.instrument=modelClasses[index];
+        // Subtype estimates are weak on unfamiliar hats. Only allow a label
+        // when temporal/acoustic evidence agrees, otherwise keep the umbrella.
+        if(h.instrument==Instrument::HiHat){
+            if(p[0]>.62f&&p[0]>.80f*p[2]){h.instrument=Instrument::OpenHat;h.instrumentConfidence=p[0];}
+            else if(p[1]>.62f&&p[1]>.80f*p[2]){h.instrument=Instrument::ClosedHat;h.instrumentConfidence=p[1];}
+        }
+        if(std::max(p[6],p[7])>.56f&&std::abs(p[6]-p[7])<.17f&&p[6]+p[7]>1.05f&&
+           (h.instrument==Instrument::Conga||h.instrument==Instrument::Bongo||h.instrument==Instrument::Unknown)){
+            h.instrument=Instrument::HandDrum;h.instrumentConfidence=std::max(p[6],p[7]);
+        }
+        if(h.instrument==Instrument::Unknown&&std::max(p[2],p[3])>=.55f&&p[2]+p[3]>=.90f)
+            h.instrument=Instrument::TopPerc;
+        if(allowKick&&h.bass>.65f){
+            auto f=instrumentFeatures(a,sr,h.sample);
+            if(f[18]>std::log10(.75)&&f[8]<std::log10(170.)){h.instrument=Instrument::Kick;h.instrumentConfidence=.80f;}
+        }
     }
 }
 std::optional<double> tempoHintFromFilename(const std::string& name,double durationSeconds){

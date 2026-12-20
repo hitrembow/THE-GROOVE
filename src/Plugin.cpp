@@ -68,7 +68,7 @@ public:
     void setStateInformation(const void*,int)override{}
 };
 using I=groove::Instrument;
-static constexpr std::array<I,8> laneTypes={I::Kick,I::HiHat,I::Shaker,I::Clap,I::HandDrum,I::Timbale,I::TopPerc,I::Unknown};
+static constexpr std::array<I,11> laneTypes={I::Kick,I::Clap,I::Snare,I::OpenHat,I::ClosedHat,I::HiHat,I::Shaker,I::HandDrum,I::Timbale,I::TopPerc,I::Unknown};
 static I laneOf(I i){return i==I::Conga||i==I::Bongo?I::HandDrum:i;}
 static juce::String laneName(I i){return i==I::HandDrum?"Conga / Bongo":groove::instrumentName(i);}
 juce::Colour instrumentColour(I inst){
@@ -77,6 +77,9 @@ juce::Colour instrumentColour(I inst){
         case I::HiHat:return juce::Colour(0xfff5a1d2);
         case I::Shaker:return juce::Colour(0xff75c4fa);
         case I::Clap:return juce::Colour(0xffb8a2f5);
+        case I::Snare:return juce::Colour(0xffed9b55);
+        case I::OpenHat:return juce::Colour(0xffff81b5);
+        case I::ClosedHat:return juce::Colour(0xffc19bdf);
         case I::Conga:case I::Bongo:case I::HandDrum:return juce::Colour(0xffbe926e);
         case I::Timbale:return juce::Colour(0xfff2ca78);
         case I::TopPerc:return juce::Colour(0xff81d7b6);
@@ -218,7 +221,7 @@ public:
         if(!hits||i<0||i>=int(hits->size()))return;
         const auto& h=(*hits)[size_t(i)];
         juce::PopupMenu menu;menu.addSectionHeader("Transient instrument");
-        for(int j=int(I::Unknown);j<=int(I::Clap);++j){auto inst=I(j);menu.addItem(100+j,groove::instrumentName(inst),true,h.instrument==inst);}
+        for(int j=int(I::Unknown);j<int(I::Count);++j){auto inst=I(j);menu.addItem(100+j,groove::instrumentName(inst),true,h.instrument==inst);}
         menu.addSeparator();menu.addItem(1,h.locked?"Unlock transient":"Lock transient");menu.addItem(2,"Delete marker (not audio)");
         auto safe=juce::Component::SafePointer<Wave>(this);
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),[safe,i](int result){
@@ -381,7 +384,12 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             bool regions=std::any_of(settings.removed.begin(),settings.removed.end(),[](bool v){return v;});
             if(settings.removeKick||settings.removeClap||regions){
                 groove::Audio cleaned;
-                if(smart.getToggleState()&&neural.valid)cleaned=groove::removeNeural(source,neural,settings);
+                if(smart.getToggleState()&&neural.valid){
+                    auto maskSettings=settings;
+                    if(drumAnalysis.removableClaps)maskSettings.removeClap=false;
+                    cleaned=groove::removeNeural(source,neural,maskSettings);
+                    cleaned=groove::removeGridDrums(cleaned,drumAnalysis,settings.removeKick,settings.removeClap&&drumAnalysis.removableClaps>0);
+                }
                 else{
                     cleaned=groove::removeGridDrums(source,drumAnalysis,settings.removeKick,settings.removeClap);
                     if(regions)cleaned=groove::removePercussionRegions(cleaned,hits,sr,settings,drumAnalysis);
@@ -396,7 +404,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             const auto& hit=hits[size_t(wave.selected)];
             markerInfo.setColour(juce::Label::textColourId,instrumentColour(hit.instrument));
             double ms=(dest[size_t(wave.selected)]-hit.sample)*1000./sr;
-            markerInfo.setText(juce::String(groove::instrumentName(hit.instrument))+"  "+juce::String(ms,1)+" ms"+(hit.locked?" | locked":""),juce::dontSendNotification);
+            markerInfo.setText(juce::String(groove::instrumentName(hit.instrument))+"  "+juce::String(ms,1)+" ms"+(hit.instrumentManual?" | manual":" | estimate")+(hit.locked?" | locked":""),juce::dontSendNotification);
         }else{markerInfo.setColour(juce::Label::textColourId,muted);markerInfo.setText("Grey = source / colour = adjusted",juce::dontSendNotification);}
         juce::String status=juce::String(int(hits.size()))+" hits | "+juce::String(drumAnalysis.removableKicks)+" kicks / "+juce::String(drumAnalysis.removableClaps)+" claps supported";
         if(smart.getToggleState())status+=" | experimental masks";
@@ -546,7 +554,7 @@ public:
         combo(mode,{"House","Free","Groove Extract"},1,"MODE");combo(profile,{"Auto","Hi-hats","Shakers","Percussion"},1,"DETECTION");
         combo(preset,{"Straight swing","Underground","Latin Pocket","UK Shuffle","Funky Pocket","Loose Groove","Tight Club","House 2026","Tech House Groove"},2,"GROOVE");
         combo(grid,{"1/16","1/8"},1,"GRID");
-        combo(applyTo,{"All instruments","Unclassified","Kick","Hi-hat","Shaker","Conga","Bongo","Timbale","Hand drum","Top percussion","Clap / Snare"},1,"APPLY TO");
+        combo(applyTo,{"All instruments","Unclassified","Kick","Hi-hat","Shaker","Conga","Bongo","Timbale","Hand drum","Top percussion","Clap","Open hi-hat","Closed hi-hat","Snare"},1,"APPLY TO");
         applyTo.onChange=[this]{refresh();};
         setupSlider(bpm,60,200,.1,128,"SOURCE BPM");setupSlider(swing,50,75,.1,58,"SWING","%");
         setupSlider(intensity,0,100,1,85,"INTENSITY","%");setupSlider(human,0,100,1,0,"HUMANIZE","%");setupSlider(sense,0,100,1,55,"DETECT","%");
@@ -596,7 +604,7 @@ public:
         };
         drag.produce=[this]{return tempWave();};
         info.setText("Load a loop to begin",juce::dontSendNotification);
-        setSize(1230,860);setResizable(true,true);setResizeLimits(940,750,1600,1100);updateSettings();
+        setSize(1230,940);setResizable(true,true);setResizeLimits(940,850,1600,1100);updateSettings();
     }
     ~Editor()override{stopTimer();if(job)job->cancel=true;if(worker.joinable())worker.join();proc.stop();setLookAndFeel(nullptr);}
     bool isInterestedInFileDrag(const juce::StringArray& files) override{return !files.isEmpty();}
@@ -608,7 +616,7 @@ public:
     }
     void paint(juce::Graphics& g)override{
         g.fillAll(bg);g.setColour(lime);g.setFont(juce::FontOptions(30.f,juce::Font::bold));g.drawText("THE GROOVE",20,10,getWidth()-40,40,juce::Justification::centredLeft);
-        g.setFont(12);g.setColour(muted);g.drawText("OFFGRID AUDIO  |  0.6.1 ENGINE BETA",20,47,250,20,juce::Justification::centredLeft);
+        g.setFont(12);g.setColour(muted);g.drawText("OFFGRID AUDIO  |  0.7.0 ENGINE BETA",20,47,250,20,juce::Justification::centredLeft);
         if(!mapArea.isEmpty()){
             g.setColour(panel);g.fillRoundedRectangle(mapArea.toFloat(),5);
             auto view=mapArea.reduced(10,4);

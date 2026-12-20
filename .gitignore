@@ -1,4 +1,14 @@
 build/
-dist/
+engine-build/
+installer-output/
+release/
 *.zip
-.DS_Store
+*.wav
+*.WAV
+*.aif
+*.aiff
+*.mp3
+*.flac
+*.npz
+training/real_output/
+__pycache__/

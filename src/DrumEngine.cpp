@@ -199,6 +199,11 @@ DrumAnalysis analyseGridDrums(const Audio& a,double sr,double bpm,bool allowKick
     }
     auto mid=band(residual,sr,350,6500);
     auto candidates=findCandidates(residual,mid,sr,bpm,false,result.phaseMs*sr/1000.);
+    // Do not label a repeated snare as a clap merely because it lies on 2 and 4.
+    candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[&](const Candidate& c){
+        auto p=recogniseAt(residual,sr,c.pos);
+        return (p[5]>.80f&&p[5]>p[4]+.25f) || (std::max(p[2],p[3])>.92f&&p[4]<.25f);
+    }),candidates.end());
     auto clap=estimate(residual,mid,candidates,sr,false,bpm);
     result.clap=std::move(clap.component);result.removableClaps=clap.removable;result.claps=int(clap.events.size());
     result.events.insert(result.events.end(),clap.events.begin(),clap.events.end());
@@ -214,7 +219,7 @@ void applyGridLabels(std::vector<Hit>& hits,const DrumAnalysis& d,double sr){
     for(auto& e:d.events){
         auto it=std::min_element(hits.begin(),hits.end(),[&](auto a,auto b){return std::abs(a.sample-e.sample)<std::abs(b.sample-e.sample);});
         if(it!=hits.end()&&std::abs(it->sample-e.sample)<sr*.024){
-            if(it->instrumentManual||(it->instrument==Instrument::Kick&&e.instrument==Instrument::Clap))continue;
+            if(it->instrumentManual||(e.instrument==Instrument::Clap&&(it->instrument==Instrument::Kick || (it->instrument==Instrument::Snare&&it->instrumentConfidence>.80f))))continue;
             it->instrument=e.instrument;it->instrumentConfidence=e.confidence;
         }else{
             Hit h;h.sample=e.sample;h.confidence=e.confidence;h.instrument=e.instrument;h.instrumentConfidence=e.confidence;
@@ -229,7 +234,7 @@ Audio removePercussionRegions(const Audio& a,const std::vector<Hit>& hits,double
     for(size_t i=0;i<hits.size();++i){
         auto h=hits[i];if(h.instrument==Instrument::Kick||h.instrument==Instrument::Clap||h.instrument==Instrument::All)continue;
         bool remove=false;
-        for(int c=1;c<int(s.removed.size());++c)if(s.removed[size_t(c)]&&(Instrument(c)==h.instrument||(Instrument(c)==Instrument::HandDrum&&instrumentMatches(Instrument(c),h.instrument))))remove=true;
+        for(int c=1;c<int(s.removed.size());++c)if(s.removed[size_t(c)]&&instrumentMatches(Instrument(c),h.instrument))remove=true;
         if(!remove||(!h.instrumentManual&&h.instrumentConfidence<.72f))continue;
         // Conservative neighbourhood: do not cut through a retained dedicated
         // kick/clap, including a decay still overlapping this hit.
