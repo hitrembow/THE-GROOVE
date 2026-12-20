@@ -1,0 +1,28 @@
+THE GROOVE 0.6.1 — OFFGRID AUDIO — BETA NO NOTARIZADA
+Para Mac Apple Silicon (M1/M2/M3/M4), macOS 12 o posterior.
+
+IMPORTANTE: esta beta tiene binarios con firma ad hoc, pero el instalador no
+tiene firma Developer ID ni notarización de Apple. Puede mostrar el mismo
+aviso de seguridad. Las pruebas de CI no sustituyen la comprobación de Apple.
+No desactives Gatekeeper, SIP ni elimines cuarentenas. Si macOS lo bloquea,
+no fuerces la instalación: necesitamos la versión oficialmente notarizada.
+
+1. Cierra FL Studio y otros DAW.
+2. En Finder, revisa si tienes una versión anterior de "The Groove" en
+   ~/Library/Audio/Plug-Ins/VST3/ y ~/Library/Audio/Plug-Ins/Components/.
+   Si existe, haz una copia fuera de las carpetas de plugins antes de instalar;
+   las copias duplicadas pueden confundir al escáner del DAW.
+3. Abre The_Groove_0.6.1_macOS_arm64_BETA.pkg si macOS permite abrirlo.
+   Sigue el asistente de Installer. Requiere autorización de administrador.
+   Instala VST3 y Audio Unit en /Library/Audio/Plug-Ins/ (todos los usuarios).
+   El instalador comprueba firma de código, arquitectura y versión al terminar.
+4. Abre FL Studio > Options > Manage plugins > Find installed plugins.
+   Usa el formato VST3 para empezar. Verifica que solo aparezca la versión
+   instalada que quieres usar.
+5. Si macOS muestra una alerta, envía el texto exacto. No cambies las
+   protecciones del sistema. Si Installer dice que falla, comparte su registro.
+   Si Installer finaliza pero FL Studio no lo abre, comparte el error del host.
+
+El archivo VALIDACION.txt documenta las pruebas ejecutadas en el Mac de CI.
+Este instalador no modifica opciones de privacidad, no descarga otros programas
+ni borra las versiones en tu carpeta de usuario.

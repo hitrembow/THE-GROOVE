@@ -1,4 +1,4 @@
-name: Build THE GROOVE for macOS
+name: Build THE GROOVE macOS installer
 on:
   push:
     branches: [main]
@@ -14,46 +14,34 @@ jobs:
       - name: Configure native Apple Silicon build
         run: |
           uname -m
-          cmake --version
-          xcodebuild -version
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
       - name: Build VST3 and AU
         run: cmake --build build --config Release --parallel 2 --target GrooveEngineTests DrumEngineTests OffgridEngineTests TheGroove_VST3 TheGroove_AU
       - name: Test DSP engine
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Package native plugin bundles
-        shell: bash
+      - name: Build native Installer package
+        run: bash scripts/macos/package-macos.sh build
+      - name: Install and validate native plugins
+        run: bash scripts/macos/test-installation.sh
+      - name: Prepare downloadable package and test evidence
         run: |
           set -euo pipefail
-          mkdir -p dist
-          vst="$(find build/TheGroove_artefacts -type d -name 'The Groove.vst3' -print -quit)"
-          au="$(find build/TheGroove_artefacts -type d -name 'The Groove.component' -print -quit)"
-          test -n "$vst"
-          test -n "$au"
-          ditto "$vst" "dist/The Groove.vst3"
-          ditto "$au" "dist/The Groove.component"
-          for bundle in 'dist/The Groove.vst3' 'dist/The Groove.component'; do
-            binary="$bundle/Contents/MacOS/The Groove"
-            test -f "$binary"
-            file "$binary"
-            lipo "$binary" -verify_arch arm64
-            codesign --force --sign - "$bundle"
-            codesign --verify --strict --verbose=2 "$bundle"
-          done
-          cat >dist/INSTALACION.txt <<'EOF'
-          THE GROOVE 0.6 - Beta para Mac Apple Silicon (M1/M2/M3/M4)
-          Copia The Groove.vst3 a ~/Library/Audio/Plug-Ins/VST3/
-          Copia The Groove.component a ~/Library/Audio/Plug-Ins/Components/ (opcional)
-          Escanea plugins en FL Studio. No se necesitan CMake ni Xcode.
-          Beta local con firma ad hoc, no notarizada. Si macOS la bloquea,
-          no desactives protecciones; comparte el mensaje y revisaremos la instalacion.
-          El funcionamiento dentro de FL Studio debe probarse.
-          EOF
-          ditto -c -k --keepParent --sequesterRsrc dist THE_GROOVE_0.6_macOS_arm64.zip
-          unzip -t THE_GROOVE_0.6_macOS_arm64.zip
+          mkdir -p release
+          pkg="$(cat installer-output/package-path.txt)"
+          cp "$pkg" release/
+          cp scripts/macos/INSTALACION.txt installer-output/VALIDACION.txt release/
+          ( cd release && shasum -a 256 *.pkg > SHA256.txt )
+          ditto -c -k --sequesterRsrc release THE_GROOVE_0.6.1_Installer_BETA_macOS.zip
+          unzip -t THE_GROOVE_0.6.1_Installer_BETA_macOS.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: THE-GROOVE-macOS-Apple-Silicon
-          path: THE_GROOVE_0.6_macOS_arm64.zip
+          name: THE-GROOVE-macOS-Installer
+          path: THE_GROOVE_0.6.1_Installer_BETA_macOS.zip
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: THE-GROOVE-installation-validation-log
+          path: installer-output/VALIDACION.txt
+          if-no-files-found: ignore

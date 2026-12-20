@@ -1,0 +1,17 @@
+#!/bin/bash
+# Runs only after the user explicitly authorizes Apple's Installer.
+# Verify the installed files; do not modify Gatekeeper or any user data.
+set -euo pipefail
+target="${3:-/}"
+target="${target%/}"
+for path in 'VST3/The Groove.vst3' 'Components/The Groove.component'; do
+  bundle="$target/Library/Audio/Plug-Ins/$path"
+  binary="$bundle/Contents/MacOS/The Groove"
+  /usr/bin/test -f "$binary"
+  /usr/bin/file "$binary" | /usr/bin/grep -q 'arm64'
+  /usr/bin/codesign --verify --strict --verbose=2 "$bundle"
+  version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$bundle/Contents/Info.plist")
+  [ "$version" = "0.6.1" ]
+  echo "OFFGRID Audio: verified $path ($version, arm64)"
+done
+exit 0
