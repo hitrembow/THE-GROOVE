@@ -1,4 +1,5 @@
 #include "GrooveEngine.h"
+#include "InstrumentModel.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -25,6 +26,116 @@ float energyAt(const Audio& a,int pos) {
 }
 uint32_t randHash(uint32_t x){x^=x>>16; x*=0x7feb352du; x^=x>>15; x*=0x846ca68bu;return x^(x>>16);}
 bool good(const Audio& a){return !a.empty()&&!a[0].empty()&&std::all_of(a.begin(),a.end(),[&](const auto& ch){return ch.size()==a[0].size();});}
+}
+const char* instrumentName(Instrument v){
+    switch(v){
+        case Instrument::All:return "All instruments";
+        case Instrument::Kick:return "Kick";
+        case Instrument::HiHat:return "Hi-hat";
+        case Instrument::Shaker:return "Shaker";
+        case Instrument::Conga:return "Conga";
+        case Instrument::Bongo:return "Bongo";
+        case Instrument::Timbale:return "Timbale";
+        case Instrument::HandDrum:return "Hand drum";
+        case Instrument::TopPerc:return "Top percussion";
+        default:return "Percussion / uncertain";
+    }
+}
+const char* instrumentShort(Instrument v){
+    switch(v){
+        case Instrument::Kick:return "KICK";
+        case Instrument::HiHat:return "HAT";
+        case Instrument::Shaker:return "SHAKER";
+        case Instrument::Conga:return "CONGA";
+        case Instrument::Bongo:return "BONGO";
+        case Instrument::Timbale:return "TIMBAL";
+        case Instrument::HandDrum:return "DRUM";
+        case Instrument::TopPerc:return "TOP";
+        default:return "PERC?";
+    }
+}
+bool instrumentMatches(Instrument filter,Instrument actual){
+    if(filter==Instrument::All||filter==actual)return true;
+    if(filter==Instrument::HandDrum&&(actual==Instrument::Conga||actual==Instrument::Bongo))return true;
+    if(filter==Instrument::TopPerc&&(actual==Instrument::HiHat||actual==Instrument::Shaker))return true;
+    return false;
+}
+InstrumentFeatures instrumentFeatures(const Audio& a,double sr,int onset){
+    InstrumentFeatures x{};
+    if(!good(a)||sr<8000)return x;
+    const int n=int(a[0].size());
+    if(onset<0||onset>=n)return x;
+    // A window centered in the attack/body of the transient, stereo-linked
+    // energy rather than a mono sum (avoids phase cancellation).
+    const int span=std::max(32,int(sr*.030)),start=onset-int(sr*.002);
+    int N=256;while(N<span)N*=2;
+    std::vector<std::complex<double>> f(N);
+    std::vector<double> power(N/2,0);
+    for(const auto& ch:a){
+        for(int j=0;j<N;++j){
+            int k=start+j;double w=j<span?.5-.5*std::cos(2*pi*j/std::max(1,span-1)):0;
+            f[j]=(k>=0&&k<n?ch[k]:0.f)*w;
+        }
+        fft(f);
+        for(int j=1;j<N/2;++j)power[j]+=std::norm(f[j]);
+    }
+    const std::array<double,7> edges{180,450,1000,2500,6000,12000,24000};
+    std::array<double,7> bands{};double total=1e-14,weighted=0,logsum=0,peak=0,peakHz=0,flatTotal=0;int bins=0;
+    for(int j=1;j<N/2;++j){
+        double hz=j*sr/N,p=power[j];if(hz>24000)break;
+        int b=0;while(b<6&&hz>edges[size_t(b)])++b;
+        bands[size_t(b)]+=p;total+=p;weighted+=std::log(std::max(20.,hz))*p;
+        if(p>peak){peak=p;peakHz=hz;}
+        if(hz>=80){flatTotal+=p;logsum+=std::log(p+1e-12);++bins;}
+    }
+    for(size_t j=0;j<7;++j)x[j]=std::log10(bands[j]/total+1e-7);
+    x[7]=weighted/total;x[8]=std::log10(std::max(20.,peakHz));x[9]=peak/total;
+    x[10]=bins?std::log10(std::exp(logsum/bins)/(flatTotal/bins+1e-12)+1e-7):0;
+    auto energy=[&](double l,double r){
+        int lo=std::max(0,onset+int(sr*l)),hi=std::min(n,onset+int(sr*r));double en=0;
+        for(auto& c:a)for(int j=lo;j<hi;++j)en+=double(c[j])*c[j];
+        return en/std::max(1,(hi-lo)*int(a.size()))+1e-12;
+    };
+    double e0=energy(0,.005),e1=energy(.005,.015),e2=energy(.015,.035),e3=energy(.035,.065),e4=energy(-.012,0);
+    x[11]=std::log10(e1/e0);x[12]=std::log10(e2/e0);x[13]=std::log10(e3/e0);x[14]=std::log10(e4/e0);
+    int m=std::min(n,onset+int(sr*.025));double abs=0,sq=0,maxv=0,diff=0,zc=0,count=0;
+    for(auto& c:a)for(int j=onset;j<m;++j){
+        double v=c[j];abs+=std::abs(v);sq+=v*v;maxv=std::max(maxv,std::abs(v));++count;
+        if(j>onset){diff+=std::abs(v-c[j-1]);zc+=(v>=0)!=(c[j-1]>=0);}
+    }
+    x[15]=zc/std::max(1.,count)*sr/44100.;x[16]=diff/(abs+1e-9);x[17]=maxv/(std::sqrt(sq/std::max(1.,count))+1e-9);
+    x[18]=std::log10((bands[0]+bands[1]+1e-12)/(total+1e-12));
+    x[19]=std::log10((bands[4]+bands[5]+bands[6]+1e-12)/(total+1e-12));
+    x[20]=std::log10(e3/e2);
+    return x;
+}
+void classifyInstruments(const Audio& a,double sr,std::vector<Hit>& hits,bool allowKick){
+    if(!good(a)||sr<8000)return;
+    for(auto& h:hits){
+        if(h.instrumentManual)continue;
+        auto f=instrumentFeatures(a,sr,h.sample);
+        auto p=instrument_model::predict(f);
+        auto best=std::max_element(p.begin(),p.end());
+        auto index=size_t(best-p.begin());
+        h.instrument=Instrument::Unknown;h.instrumentConfidence=float(*best);
+        // Kick is a conservative sub-heavy heuristic, not a trained class.
+        if(allowKick&&h.bass>.90f&&f[0]>std::log10(.74)&&f[8]<std::log10(145.)){
+            h.instrument=Instrument::Kick;h.instrumentConfidence=.78f;
+        }else if(*best>=.72){
+            h.instrument=instrument_model::instruments[index];
+        }else{
+            // The folder-labelled training set cannot reliably distinguish
+            // all hand drums or metallic tops. Fall back to an honest family.
+            double hands=0,tops=0;
+            for(size_t k=0;k<p.size();++k){
+                auto cls=instrument_model::instruments[k];
+                if(cls==Instrument::Conga||cls==Instrument::Bongo)hands+=p[k];
+                if(cls==Instrument::HiHat||cls==Instrument::Shaker)tops+=p[k];
+            }
+            if(hands>=.82){h.instrument=Instrument::HandDrum;h.instrumentConfidence=float(hands);}
+            else if(tops>=.82){h.instrument=Instrument::TopPerc;h.instrumentConfidence=float(tops);}
+        }
+    }
 }
 std::optional<double> tempoHintFromFilename(const std::string& name,double durationSeconds){
     if(!std::isfinite(durationSeconds)||durationSeconds<=0)return {};
@@ -230,12 +341,12 @@ GrooveMap genreGroove(Preset preset){
     map.valid=true;return map;
 }
 double offsetMs(const Hit& h,std::size_t index,double sr,const Settings& s){
-    if(h.locked||sr<=0)return 0;
+    if(h.locked||sr<=0||!instrumentMatches(s.applyTo,h.instrument))return 0;
     const double bpm=clamp(s.bpm,40.,250.),unit=60000./bpm/std::max(1,s.divisions),pos=h.sample*1000./sr;
     const long step=std::lround(pos/unit);
     const int q=int((step%4+4)%4);
     if(s.freeMode)return clamp(h.manualMs,-500.,500.);
-    if(s.lockKicks&&h.bass>.63f&&std::abs(pos-std::round(pos/(60000./bpm))*(60000./bpm))<30.)return 0;
+    if(s.lockKicks&&(h.instrument==Instrument::Kick||(s.allowBassLock&&h.instrument==Instrument::Unknown&&h.bass>.63f&&std::abs(pos-std::round(pos/(60000./bpm))*(60000./bpm))<30.)))return 0;
     const bool genre=s.preset==Preset::House2026||s.preset==Preset::TechHouseGroove;
     if(s.referenceMode||genre){
         // Reference timing is defined on a 16th-note grid. Confidence gates

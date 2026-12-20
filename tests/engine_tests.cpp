@@ -81,5 +81,19 @@ int main(){
     gf.strength=100; gf.reference={};assert(offsetMs(straight,0,sr,gf)==0);
     assert(!extractGroove(silence,sr,128).valid);
     assert(genreGroove(Preset::House2026).valid&&genreGroove(Preset::TechHouseGroove).valid);
-    std::cout<<"PASS: tempo math, stereo shape, zero-strength null, free offset, lock, silence, continuous tail and first-hit edit\n";
+    // Instrument labels are editable and can restrict processing to a family.
+    std::vector<Hit> typed={{int(sixteenth),1,0,false,0,Instrument::HiHat,.9f,false},
+                            {int(sixteenth*3),1,0,false,0,Instrument::Conga,.9f,false}};
+    Settings fs;fs.bpm=128;fs.preset=Preset::Straight;fs.swing=60;fs.strength=100;fs.lockKicks=false;
+    fs.applyTo=Instrument::HiHat;auto filtered=targets(typed,sr*2,sr,fs);
+    assert(filtered[0]>typed[0].sample&&filtered[1]==typed[1].sample);
+    fs.applyTo=Instrument::HandDrum;filtered=targets(typed,sr*2,sr,fs);
+    assert(filtered[0]==typed[0].sample&&filtered[1]>typed[1].sample);
+    assert(instrumentMatches(Instrument::TopPerc,Instrument::Shaker));
+    assert(!instrumentMatches(Instrument::Conga,Instrument::Bongo));
+    typed[0].instrumentManual=true;classifyInstruments(a,sr,typed);
+    assert(typed[0].instrument==Instrument::HiHat);
+    auto features=instrumentFeatures(a,sr,5000);
+    for(double f:features)assert(std::isfinite(f));
+    std::cout<<"PASS: tempo math, stereo shape, zero-strength null, free offset, lock, silence, continuous tail, first-hit edit and instrument filtering\n";
 }

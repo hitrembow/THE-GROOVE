@@ -1,1 +1,4 @@
-build/\ndist/\n*.zip\n.DS_Store\n
+build/
+dist/
+*.zip
+.DS_Store

@@ -9,6 +9,13 @@
 namespace groove {
 using Audio = std::vector<std::vector<float>>;
 enum class Profile { Auto, Hats, Shakers, Percussion };
+enum class Instrument { All, Unknown, Kick, HiHat, Shaker, Conga, Bongo, Timbale, HandDrum, TopPerc };
+const char* instrumentName(Instrument);
+const char* instrumentShort(Instrument);
+bool instrumentMatches(Instrument filter,Instrument actual);
+using InstrumentFeatures = std::array<double,21>;
+InstrumentFeatures instrumentFeatures(const Audio&,double sr,int onset);
+
 enum class Preset { Straight, Underground, Latin, UKShuffle, Funky, Loose, Tight, House2026, TechHouseGroove };
 struct GrooveMap {
     std::array<double,16> offsets{};       // fraction of a sixteenth, relative to reference phase
@@ -23,16 +30,21 @@ struct Hit {
     float confidence = 0, bass = 0;
     bool locked = false;
     double manualMs = 0;
+    Instrument instrument=Instrument::Unknown;
+    float instrumentConfidence=0;
+    bool instrumentManual=false;
 };
 struct Settings {
     double bpm = 128, swing = 58, strength = 85, humanize = 0;
     int divisions = 4; // subdivisions per quarter note (4=1/16)
-    bool freeMode = false, referenceMode = false, lockKicks = true;
+    bool freeMode = false, referenceMode = false, lockKicks = true, allowBassLock=true;
     GrooveMap reference;
+    Instrument applyTo=Instrument::All;
     Preset preset = Preset::Underground;
     uint32_t seed = 41;
 };
 std::optional<double> tempoHintFromFilename(const std::string&,double durationSeconds);
+void classifyInstruments(const Audio&,double sr,std::vector<Hit>&,bool allowKick=true);
 std::vector<Hit> detect(const Audio&, double sr, Profile = Profile::Auto, double sensitivity = 55);
 GrooveMap extractGroove(const Audio&,double sr,double bpm);
 GrooveMap genreGroove(Preset);
