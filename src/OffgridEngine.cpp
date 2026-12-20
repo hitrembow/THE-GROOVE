@@ -1,5 +1,6 @@
 #include "OffgridEngine.h"
 #include "RealDrum08.h"
+#include "RealDrum09.h"
 #include "RealMask08.h"
 #include <cmath>
 #include <algorithm>
@@ -120,7 +121,9 @@ Presence recogniseAt(const Audio& a,double sr,int onset,int nextOnset){
     namespace m=real08::family;namespace u=real08::subtype;namespace q=real08::kick_specialist;
     auto family=logits<m::D,m::K,m::J,m::C>(v,m::mean,m::scale,m::w1,m::b1,m::w2,m::b2,m::w3,m::b3);
     auto subtype=logits<u::D,u::K,u::J,u::C>(v,u::mean,u::scale,u::w1,u::b1,u::w2,u::b2,u::w3,u::b3);
-    Presence p{};for(size_t i=0;i<family.size();++i)p[i+2]=sigmoid(family[i]);
+    namespace n=real09::family;
+    auto processed=logits<n::D,n::K,n::J,n::C>(v,n::mean,n::scale,n::w1,n::b1,n::w2,n::b2,n::w3,n::b3);
+    Presence p{};for(size_t i=0;i<family.size();++i)p[i+2]=.35f*sigmoid(family[i])+.65f*sigmoid(processed[i]);
     auto specialist=logits<q::D,q::K,q::J,q::C>(v,q::mean,q::scale,q::w1,q::b1,q::w2,q::b2,q::w3,q::b3);
     float kick=sigmoid(specialist[7]); // specifically trained on filtered/processed actual kicks
     if(p[9]>.38f||(kick>.89f&&std::max({p[6],p[7],p[10]})<.90f))p[9]=std::max(p[9],kick*.98f);
@@ -183,6 +186,16 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
         r.energyRatio[k]=float(en/(energy+1e-20));
         if((k==9&&!allowKick)||r.energyRatio[k]<.00035f)continue;
         auto candidates=detect(stem,sr,Profile::Auto,sensitivity);
+        if(k<=3||(k>=6&&k<=8)){
+            auto micro=detect(stem,sr,Profile::Auto,std::min(85.,sensitivity+13),true);
+            for(auto& h:micro){
+                if(std::any_of(candidates.begin(),candidates.end(),[&](const auto& q){return std::abs(q.sample-h.sample)<.014*sr;}))continue;
+                if(h.confidence<.08f)continue;
+                auto p=recogniseAt(stem,sr,h.sample,std::min(n,h.sample+int(.065*sr)));
+                if(p[k]>.58f)candidates.push_back(h);
+            }
+            std::stable_sort(candidates.begin(),candidates.end(),[](auto& a,auto& b){return a.sample<b.sample;});
+        }
         for(size_t j=0;j<candidates.size();++j){
             auto h=candidates[j];int end=j+1<candidates.size()?candidates[j+1].sample:n;
             double local=0,localSource=0;
@@ -213,7 +226,7 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
                     if(h.sample-span+q>=0)before+=double(c[h.sample-span+q])*c[h.sample-span+q];
                     if(h.sample+q<n)after+=double(c[h.sample+q])*c[h.sample+q];
                 }
-                int guard=int(sr*(k==9||k==10?.075:k==4||k==5||k==11?.055:.035));
+                int guard=int(sr*(k==9||k==10?.075:k==4||k==5||k==11?.055:.026));
                 if(gap<guard&&after<before*1.50)continue;
             }
             h.instrument=modelClasses[k];h.instrumentConfidence=conf;h.classPresence=p;r.hits[k].push_back(h);
@@ -264,24 +277,34 @@ std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSepara
 }
 Audio renderIsolated(const Audio& a,const NeuralSeparation& r,const std::vector<Hit>& hits,double sr,const Settings& s){
     Audio result=a;if(!r.valid||a.empty())return result;
+    bool solo=s.soloInstrument!=Instrument::All;
+    if(solo)for(auto& c:result)std::fill(c.begin(),c.end(),0.f);
     for(size_t k=0;k<modelClasses.size();++k){
         auto inst=modelClasses[k];const auto& stem=r.stems[k];
-        if(!r.supported[k]||!shape(stem,a))continue;
+        if(!r.supported[k]||!shape(stem,a)||(solo&&!instrumentMatches(s.soloInstrument,inst)))continue;
         bool remove=selectedForRemoval(s,inst);
-        if(!remove&&!s.independentTiming&&!instrumentMatches(s.applyTo,inst))continue;
+        float gain=std::clamp(s.stemGain[size_t(inst)],0.f,1.f);
+        if(remove){
+            float amount=std::clamp(s.removeAmount,0.f,1.f);
+            if(s.protectOthers&&!r.hits[k].empty()){
+                float confidence=0.f;for(auto& h:r.hits[k])confidence+=h.instrumentConfidence;
+                confidence/=r.hits[k].size();
+                amount*=1.f-.15f*std::clamp((.58f-confidence)/.2f,0.f,1.f);
+            }
+            gain*=1.f-amount;
+        }
+        if(!solo&&gain==1.f&&!s.independentTiming&&!instrumentMatches(s.applyTo,inst))continue;
         Audio moved;
         if(!remove){
             std::vector<Hit> h;for(auto hit:hits)if(hit.instrument==inst)h.push_back(hit);
-            if(h.empty())continue;
             auto local=stemSettings(s,inst);auto dest=targets(h,int(a.front().size()),sr,local);bool changed=false;
             for(size_t i=0;i<h.size();++i)changed|=dest[i]!=h[i].sample;
-            if(!changed)continue; // exact null: do not reconstruct an untouched stem
-            moved=render(stem,h,sr,local);
+            if(!changed&&!solo&&gain==1.f)continue;
+            moved=changed?render(stem,h,sr,local):stem;
         }
         for(size_t c=0;c<a.size();++c)for(size_t i=0;i<a[c].size();++i){
-            // Mix consistency by difference: other stems + residual remain
-            // in the original sample positions, independent of this edit.
-            result[c][i]+=(remove?0.f:moved[c][i])-stem[c][i];
+            float v=(remove?stem[c][i]:moved[c][i])*gain;
+            result[c][i]+=v-(solo?0.f:stem[c][i]);
         }
     }
     return result;

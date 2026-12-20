@@ -225,12 +225,12 @@ std::optional<double> tempoHintFromFilename(const std::string& name,double durat
     if(candidates.size()>1&&candidates[1].first-candidates[0].first<.01)return {}; // ambiguous
     return candidates[0].second;
 }
-std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitivity){
+std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitivity,bool micro){
     if(!good(a)||sr<8000) return {};
     const int n=static_cast<int>(a[0].size());
     if(n<8)return {};
-    int N=512; while(N<sr*.018)N*=2;
-    const int hop=std::max(32,static_cast<int>(sr*.0025)), bins=N/2;
+    int N=512; while(N<sr*(micro?.009:.018))N*=2;
+    const int hop=std::max(32,static_cast<int>(sr*(micro?.0018:.0025))), bins=N/2;
     const size_t frames=static_cast<size_t>((n+hop-1)/hop)+1;
     std::vector<double> flux(frames), low(frames);
     std::vector<double> prev(bins), mag(bins), window(N);
@@ -264,7 +264,7 @@ std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitiv
     if(highest<1e-7)return {};
     sensitivity=clamp(sensitivity,0.,100.);
     const int radius=std::max(4,int(.085*sr/hop));
-    const int minSep=std::max(1,int((profile==Profile::Hats?.020:.028)*sr));
+    const int minSep=std::max(1,int((micro?.013:profile==Profile::Hats?.020:.028)*sr));
     std::vector<Hit> result;
     for(size_t k=0;k<frames;++k){
         double v=flux[k];
@@ -279,7 +279,7 @@ std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitiv
         if(v<median*(3.25-.021*sensitivity)+highest*.007)continue;
         // Seek the first meaningful amplitude rise near the spectral-flux peak.
         int center=int(k)*hop;
-        int left=std::max(0,center-int(.014*sr)),right=std::min(n-1,center+int(.021*sr));
+        int left=std::max(0,center-int((micro?.006:.014)*sr)),right=std::min(n-1,center+int((micro?.010:.021)*sr));
         const int smooth=std::max(1,int(.0015*sr));
         auto avg=[&](int p){double e=0;for(int j=0;j<smooth;++j)e+=energyAt(a,p+j);return e/smooth;};
         double maxE=0,base=avg(left-smooth);
@@ -528,7 +528,7 @@ Audio render(const Audio& a,const std::vector<Hit>& hits,double sr,const Setting
     // Boundaries are just before each attack so even the pre-transient travels.
     // Pitch-preserving OLA adjusts decay durations instead of inserting silence.
     const int pre=std::max(1,int(sr*.002)),attack=std::max(1,int(sr*.016));
-    const int deClick=std::max(1,int(sr*.0007));
+    const int deClick=std::max(1,int(sr*.0067));
     std::vector<int> srcEdges{0},dstEdges{0};
     for(size_t k=0;k<hits.size();++k){
         int lead=std::min({pre,hits[k].sample,t[k]});
@@ -552,7 +552,11 @@ Audio render(const Audio& a,const std::vector<Hit>& hits,double sr,const Setting
     // Repair any seam between different source offsets with short, stereo-linked
     // ramp blending. Keep attacks intact: the blend finishes before the onset.
     for(size_t k=1;k+1<dstEdges.size();++k){
-        int d=dstEdges[k], b=srcEdges[k], width=std::min({deClick,d-dstEdges[k-1],b});
+        int d=dstEdges[k], b=srcEdges[k];
+        if(d<=0||d>=n||b<=0||b>=n)continue;
+        double step=0,local=0;for(size_t c=0;c<a.size();++c){step=std::max(step,std::abs(double(out[c][d-1])-a[c][b]));local=std::max(local,std::abs(double(a[c][b])));}
+        int adaptive=std::max(1,int(sr*(.0007+.006*std::clamp(step/(local+.025),0.,1.))));
+        int width=std::min({adaptive,deClick,d-dstEdges[k-1],b});
         if(width<=0)continue;
         for(size_t c=0;c<a.size();++c)for(int j=0;j<width;++j){
             double blend=.5-.5*std::cos(pi*(j+1)/(width+1));

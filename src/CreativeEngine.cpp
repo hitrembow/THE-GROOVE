@@ -1,0 +1,59 @@
+#include "CreativeEngine.h"
+#include "PatternStats09.h"
+#include <algorithm>
+#include <cmath>
+#include <random>
+#include <numeric>
+namespace groove {
+namespace {
+constexpr double PI=3.141592653589793;
+float rmsAt(const Audio& a,int pos,int length){double e=0;int n=0;for(auto&c:a)for(int j=std::max(0,pos);j<std::min(int(c.size()),pos+length);++j){e+=double(c[j])*c[j];++n;}return n?float(std::sqrt(e/n)):0;}
+bool valid(const Audio& a){return !a.empty()&&!a.front().empty()&&std::all_of(a.begin(),a.end(),[&](auto& c){return c.size()==a.front().size();});}
+int modelIndex(Instrument inst){for(int i=0;i<int(modelClasses.size());++i)if(modelClasses[i]==inst)return i;return -1;}
+}
+RhythmPattern transferPattern(const Audio& a,double sr,double bpm,Instrument inst,const NeuralSeparation* sep){
+ RhythmPattern p;if(!valid(a)||sr<=0||bpm<=0)return p;double beatSamples=sr*60/bpm;
+ p.beats=std::max(1.,std::round(a.front().size()/beatSamples));
+ std::vector<Hit> h;const Audio* x=&a;
+ if(inst!=Instrument::All&&sep&&sep->valid){int k=modelIndex(inst);if(k>=0&&sep->supported[k]){h=sep->hits[k];x=&sep->stems[k];}else if(inst==Instrument::HiHat){for(int j=0;j<3;++j)if(sep->supported[j])h.insert(h.end(),sep->hits[j].begin(),sep->hits[j].end());}else return p;}
+ else {h=detect(a,sr,Profile::Auto,75);classifyInstruments(a,sr,h,true);if(inst!=Instrument::All)h.erase(std::remove_if(h.begin(),h.end(),[&](auto& q){return !instrumentMatches(inst,q.instrument);}),h.end());}
+ std::stable_sort(h.begin(),h.end(),[](auto& l,auto&r){return l.sample<r.sample;});
+ float peak=0;for(auto& q:h){float v=rmsAt(*x,q.sample,int(.025*sr));if(q.sample/beatSamples>=p.beats||(!p.hits.empty()&&q.sample/beatSamples-p.hits.back().beat<.008))continue;p.hits.push_back({q.sample/beatSamples,v,false});peak=std::max(peak,v);}
+ if(peak>1e-8f)for(auto& q:p.hits)q.gain=std::clamp(q.gain/peak,.06f,1.f);
+ return p;
+}
+RhythmPattern generatePattern(Instrument inst,int bars,double density,double complexity,double gr,uint32_t seed,const RhythmPattern& keep){
+ RhythmPattern p;p.beats=std::clamp(bars,1,8)*4;auto k=modelIndex(inst);p.learned=k>=0&&pattern09::sources[k]>=3;
+ std::mt19937 rng(seed);std::uniform_real_distribution<double> u(0,1);std::normal_distribution<double> normal(0,1);density=std::clamp(density,0.,1.);complexity=std::clamp(complexity,0.,1.);gr=std::clamp(gr,0.,1.);
+ for(auto hit:keep.hits)if(hit.locked&&hit.beat>=0&&hit.beat<p.beats)p.hits.push_back(hit);
+ for(int j=0;j<int(p.beats*4);++j){int slot=j%16;int ix=std::max(0,k)*16+slot;double prob=p.learned?pattern09::probability[ix]:(slot%4==0?.22:slot%4==2?.70:.28);if(inst==Instrument::Kick&&!p.learned)prob=slot%4==0?.92:.03;if(inst==Instrument::Clap&&!p.learned)prob=slot%8==4?.90:.04;
+  prob=std::clamp(prob*(.18+1.9*density)+complexity*.13,0.,.98);if(u(rng)>prob)continue;
+  double offset=p.learned?pattern09::offset[ix]+pattern09::spread[ix]*.55*normal(rng):.10*normal(rng);offset=std::clamp(offset*gr,-.46,.46);double beat=std::max(0.,(j+offset)/4);if(std::any_of(p.hits.begin(),p.hits.end(),[&](auto&h){return std::abs(h.beat-beat)<.075;}))continue;
+  float v=float(std::clamp((p.learned?pattern09::velocity[ix]:.76)*(1+(u(rng)-.5)*.62),.09,1.));p.hits.push_back({beat,v,false});}
+ if(p.hits.empty())p.hits.push_back({.5,.7f,false});std::stable_sort(p.hits.begin(),p.hits.end(),[](auto&a,auto&b){return a.beat<b.beat;});return p;
+}
+Audio extractShot(const Audio& a,double sr,const NeuralSeparation* sep,Instrument inst){
+ if(!valid(a)||sr<=0)return {};if(a[0].size()<sr*1.25)return a;
+ if(!sep||!sep->valid||inst==Instrument::All)return {};int k=modelIndex(inst);if(k<0||!sep->supported[k]||sep->hits[k].empty())return {};
+ auto& h=sep->hits[k];auto& s=sep->stems[k];int start=std::max(0,h[0].sample-int(.002*sr));int end=std::min(int(s[0].size()),start+int(sr*.7));if(h.size()>1)end=std::min(end,std::max(start+int(.02*sr),h[1].sample-int(.002*sr)));if(end<=start)return {};
+ Audio out(s.size());for(size_t c=0;c<s.size();++c)out[c].assign(s[c].begin()+start,s[c].begin()+end);return out;
+}
+std::vector<Audio> slicePattern(const Audio& a,double sr,const std::vector<Hit>& hits){
+ std::vector<Audio> out;if(!valid(a))return out;int n=int(a[0].size());for(size_t k=0;k<hits.size();++k){int start=std::clamp(hits[k].sample-int(.002*sr),0,n-1),end=k+1<hits.size()?std::clamp(hits[k+1].sample-int(.002*sr),start+1,n):n;Audio shot(a.size());for(size_t c=0;c<a.size();++c)shot[c].assign(a[c].begin()+start,a[c].begin()+end);out.push_back(std::move(shot));}return out;
+}
+Audio resampleShot(const Audio& a,double from,double to){if(!valid(a)||from<=0||to<=0)return {};if(std::abs(from-to)<.01)return a;int n=int(std::round(a[0].size()*to/from));if(n<=0||n>to*30)return {};Audio out(a.size(),std::vector<float>(n));double ratio=from/to,scale=std::max(1.,ratio);for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j){double pos=j*ratio,sum=0,w=0;int center=int(pos),radius=int(std::ceil(12*scale));for(int k=std::max(0,center-radius);k<std::min(int(a[c].size()),center+radius+1);++k){double z=(k-pos)/scale;if(std::abs(z)>12)continue;double h=(std::abs(z)<1e-8?1.:std::sin(PI*z)/(PI*z))*(.5+.5*std::cos(PI*z/12));sum+=h*a[c][k];w+=h;}out[c][j]=float(sum/std::max(.01,w));}return out;}
+Audio renderPatternBank(const std::vector<Audio>& shots,double sr,double bpm,const RhythmPattern& pat,int exactSamples){
+ if(shots.empty()||!valid(shots.front())||sr<8000||bpm<40||bpm>240||pat.beats<=0||pat.beats>32)return {};
+ int n=exactSamples>0?exactSamples:int(std::round(pat.beats*60/bpm*sr));if(n<1||n>sr*45)return {};size_t ch=shots.front().size();for(auto& x:shots)if(valid(x))ch=std::max(ch,x.size());Audio out(ch,std::vector<float>(n));
+ size_t idx=0;for(auto h:pat.hits){auto& shot=shots[h.voice>=0?size_t(h.voice)%shots.size():idx++%shots.size()];if(!valid(shot))continue;int len=int(shot[0].size()),lead=0;float maxPeak=0;for(auto& c:shot)for(float x:c)maxPeak=std::max(maxPeak,std::abs(x));if(maxPeak<1e-9)continue;
+ for(int j=0;j<std::min(len,int(.025*sr));++j){bool found=false;for(auto& c:shot)if(std::abs(c[j])>=maxPeak*.025){found=true;break;}if(found){lead=j;break;}}
+ int fadeIn=std::min(std::max(1,int(.0006*sr)),std::max(1,lead)),fadeOut=std::min(std::max(1,int(.010*sr)),std::max(1,len/4));
+ int at=int(std::round(h.beat*60/bpm*sr))-lead;if(h.beat<0||h.beat>=pat.beats)continue;for(int j=0;j<len&&j<n;++j){int i=(at+j)%n;if(i<0)i+=n;double fi=j<fadeIn?.5-.5*std::cos(PI*j/fadeIn):1;double fo=j>=len-fadeOut?.5-.5*std::cos(PI*(len-1-j)/fadeOut):1;for(size_t c=0;c<ch;++c)out[c][i]+=float(shot[std::min(c,shot.size()-1)][j]*h.gain*fi*fo);}}
+ return out;
+}
+Audio glueOutput(const Audio& a,double sr,double amount,float& gr){gr=0;if(!valid(a)||sr<=0||amount<=0)return a;Audio out=a;const double g=std::clamp(amount/100.,0.,1.);float peak=0;for(auto& ch:a)for(float x:ch)peak=std::max(peak,std::abs(x));if(peak<1e-7)return a;
+ double att=std::exp(-1./(.025*sr)),rel=std::exp(-1./(.135*sr)),env=0,threshold=peak*std::pow(10.,-(2+8*g)/20.),smooth=1;double maxgr=0;
+ for(int j=0;j<int(a[0].size());++j){double level=0;for(auto& c:a)level=std::max(level,double(std::abs(c[j])));env=(level>env?att:rel)*env+(1-(level>env?att:rel))*level;double reduction=env>threshold?std::min(2.5*g,10*std::log10(env/threshold)):0;double target=std::pow(10.,-reduction/20.);smooth+=(target-smooth)*(1-(target<smooth?att:rel));maxgr=std::max(maxgr,-20*std::log10(std::max(1e-8,smooth)));for(size_t c=0;c<a.size();++c)out[c][j]=float(a[c][j]*((1-g)+smooth*g));}gr=float(maxgr*g);return out;
+}
+void preventOvers(Audio& a,float& reductionDb){float peak=0;for(auto& c:a)for(float x:c)peak=std::max(peak,std::abs(x));reductionDb=0;if(peak>0.999f){float gain=.999f/peak;reductionDb=-20*std::log10(gain);for(auto& c:a)for(float& x:c)x*=gain;}}
+}

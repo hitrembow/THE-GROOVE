@@ -48,6 +48,8 @@ struct Settings {
     GrooveMap reference;
     bool removeKick=false, removeClap=false, lockClaps=true;
     std::array<bool,size_t(Instrument::Count)> removed{};
+    std::array<float,size_t(Instrument::Count)> stemGain=[] {std::array<float,size_t(Instrument::Count)> g{};g.fill(1.f);return g;}();
+    float removeAmount=1.f;bool protectOthers=true;Instrument soloInstrument=Instrument::All;
     Instrument applyTo=Instrument::All;
     Preset preset = Preset::Underground;
     uint32_t seed = 41;
@@ -57,7 +59,7 @@ struct Settings {
 };
 std::optional<double> tempoHintFromFilename(const std::string&,double durationSeconds);
 void classifyInstruments(const Audio&,double sr,std::vector<Hit>&,bool allowKick=true);
-std::vector<Hit> detect(const Audio&, double sr, Profile = Profile::Auto, double sensitivity = 55);
+std::vector<Hit> detect(const Audio&, double sr, Profile = Profile::Auto, double sensitivity = 55, bool micro=false);
 GrooveMap extractGroove(const Audio&,double sr,double bpm);
 GrooveMap genreGroove(Preset);
 double offsetMs(const Hit&, std::size_t hitIndex, double sr, const Settings&);

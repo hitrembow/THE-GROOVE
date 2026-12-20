@@ -30,14 +30,14 @@ jobs:
           pkg="$(cat installer-output/package-path.txt)"
           cp "$pkg" release/
           cp scripts/macos/INSTALACION.txt installer-output/VALIDACION.txt release/
-          cp training/real_metrics_08.json release/METRICAS.json
+          cp training/real_metrics_09.json release/METRICAS.json
           ( cd release && shasum -a 256 *.pkg > SHA256.txt )
-          ditto -c -k --sequesterRsrc release THE_GROOVE_0.8.0_Installer_BETA_macOS.zip
-          unzip -t THE_GROOVE_0.8.0_Installer_BETA_macOS.zip
+          ditto -c -k --sequesterRsrc release THE_GROOVE_0.9.0_Installer_BETA_macOS.zip
+          unzip -t THE_GROOVE_0.9.0_Installer_BETA_macOS.zip
       - uses: actions/upload-artifact@v4
         with:
           name: THE-GROOVE-macOS-Installer
-          path: THE_GROOVE_0.8.0_Installer_BETA_macOS.zip
+          path: THE_GROOVE_0.9.0_Installer_BETA_macOS.zip
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
