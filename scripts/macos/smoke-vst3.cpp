@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 int main(int argc, char** argv) {
-    if (argc != 2) return 1;
+    if (argc != 2 && argc != 3) return 1;
     auto url = CFURLCreateFromFileSystemRepresentation(nullptr,
       reinterpret_cast<const UInt8*>(argv[1]), std::strlen(argv[1]), true);
     auto bundle = url ? CFBundleCreate(nullptr, url) : nullptr;
@@ -14,6 +14,14 @@ int main(int argc, char** argv) {
     if (!CFBundleLoadExecutableAndReturnError(bundle, &err)) {
         if (err) CFShow(err);
         std::fprintf(stderr,"Cannot load VST3 native executable\n"); return 3;
+    }
+    if (argc == 3) {
+        auto key = CFStringCreateWithCString(nullptr, argv[2], kCFStringEncodingUTF8);
+        auto factoryExport = CFBundleGetFunctionPointerForName(bundle, key);
+        CFRelease(key);
+        if (!factoryExport) { std::fprintf(stderr,"AU factory export missing\n"); return 8; }
+        std::puts("PASS: AU native bundle load and factory export (not a registered AU render test)");
+        return 0;
     }
     using Entry=bool(*)(CFBundleRef);
     using Exit=bool(*)();

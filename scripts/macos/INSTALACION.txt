@@ -24,5 +24,7 @@ no fuerces la instalación: necesitamos la versión oficialmente notarizada.
    Si Installer finaliza pero FL Studio no lo abre, comparte el error del host.
 
 El archivo VALIDACION.txt documenta las pruebas ejecutadas en el Mac de CI.
+Consulta si la validación del registro Audio Unit ha sido completa o
+inconclusa; en FL Studio recomendamos empezar por VST3.
 Este instalador no modifica opciones de privacidad, no descarga otros programas
 ni borra las versiones en tu carpeta de usuario.
