@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(TheGroove VERSION 0.9.0 LANGUAGES C CXX)
+project(TheGroove VERSION 0.9.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(GROOVE_ENGINE_ONLY "Build only the portable DSP tests" OFF)
@@ -10,6 +10,9 @@ add_executable(StructureTests tests/structure09_tests.cpp)
 target_link_libraries(StructureTests PRIVATE GrooveEngine)
 enable_testing()
 add_test(NAME groove-structure COMMAND StructureTests)
+add_executable(StructureTests091 tests/structure091_tests.cpp)
+target_link_libraries(StructureTests091 PRIVATE GrooveEngine)
+add_test(NAME groove-structure-091 COMMAND StructureTests091)
 # The real-audio benchmarks require the private authorized corpus; no audio
 # files or generated drum sources are distributed to CI.
 if(GROOVE_ENGINE_ONLY)

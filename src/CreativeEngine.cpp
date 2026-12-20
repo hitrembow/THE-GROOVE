@@ -1,5 +1,6 @@
 #include "CreativeEngine.h"
 #include "PatternStats09.h"
+#include "RhythmFamilies091.h"
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -26,10 +27,35 @@ RhythmPattern generatePattern(Instrument inst,int bars,double density,double com
  RhythmPattern p;p.beats=std::clamp(bars,1,8)*4;auto k=modelIndex(inst);p.learned=k>=0&&pattern09::sources[k]>=3;
  std::mt19937 rng(seed);std::uniform_real_distribution<double> u(0,1);std::normal_distribution<double> normal(0,1);density=std::clamp(density,0.,1.);complexity=std::clamp(complexity,0.,1.);gr=std::clamp(gr,0.,1.);
  for(auto hit:keep.hits)if(hit.locked&&hit.beat>=0&&hit.beat<p.beats)p.hits.push_back(hit);
- for(int j=0;j<int(p.beats*4);++j){int slot=j%16;int ix=std::max(0,k)*16+slot;double prob=p.learned?pattern09::probability[ix]:(slot%4==0?.22:slot%4==2?.70:.28);if(inst==Instrument::Kick&&!p.learned)prob=slot%4==0?.92:.03;if(inst==Instrument::Clap&&!p.learned)prob=slot%8==4?.90:.04;
-  prob=std::clamp(prob*(.18+1.9*density)+complexity*.13,0.,.98);if(u(rng)>prob)continue;
-  double offset=p.learned?pattern09::offset[ix]+pattern09::spread[ix]*.55*normal(rng):.10*normal(rng);offset=std::clamp(offset*gr,-.46,.46);double beat=std::max(0.,(j+offset)/4);if(std::any_of(p.hits.begin(),p.hits.end(),[&](auto&h){return std::abs(h.beat-beat)<.075;}))continue;
-  float v=float(std::clamp((p.learned?pattern09::velocity[ix]:.76)*(1+(u(rng)-.5)*.62),.09,1.));p.hits.push_back({beat,v,false});}
+ int fam=inst==Instrument::Shaker?0:inst==Instrument::Conga?1:inst==Instrument::Bongo||inst==Instrument::HandDrum?2:-1;
+ if(fam>=0){
+    p.learned=true;std::array<double,6> weights{};
+    for(int c=0;c<6;++c)weights[c]=rhythm091::weight[fam*6+c];
+    std::discrete_distribution<int> cluster(weights.begin(),weights.end());
+    int cls=cluster(rng);
+    for(int bar=0;bar<int(p.beats/4);++bar){
+      if(bar>0&&complexity>.4&&u(rng)<complexity*.24)cls=cluster(rng);
+      int base=(fam*6+cls)*16;
+      std::array<int,16> order{};std::iota(order.begin(),order.end(),0);
+      // A recurrent cluster's most probable slots give a coherent base;
+      // density selects the number of hits, complexity changes less certain slots.
+      std::array<double,16> score{};
+      for(int j=0;j<16;++j)score[j]=rhythm091::probability[base+j]+complexity*.22*(u(rng)-.5);
+      std::stable_sort(order.begin(),order.end(),[&](int a,int b){return score[a]>score[b];});
+      double typical=0;for(int j=0;j<16;++j)typical+=rhythm091::probability[base+j];
+      int count=std::clamp(int(std::round(typical*(.48+1.05*density))),2,16);
+      for(int ix=0;ix<count;++ix){
+        int j=order[ix];double off=std::clamp(double(rhythm091::offset[base+j])*gr,-.46,.46);
+        double beat=std::max(0.,bar*4+(j+off)/4.);
+        if(beat>=p.beats||std::any_of(p.hits.begin(),p.hits.end(),[&](auto&h){return std::abs(h.beat-beat)<.075;}))continue;
+        float gain=float(std::clamp(double(rhythm091::velocity[base+j])* (1.+(u(rng)-.5)*.16*complexity),.12,1.));
+        p.hits.push_back({beat,gain,false});
+      }
+    }
+ }else for(int j=0;j<int(p.beats*4);++j){int slot=j%16;int ix=std::max(0,k)*16+slot;double prob=p.learned?pattern09::probability[ix]:(slot%4==0?.22:slot%4==2?.70:.28);
+   prob=std::clamp(prob*(.18+1.9*density)+complexity*.13,0.,.98);if(u(rng)>prob)continue;
+   double offset=p.learned?pattern09::offset[ix]+pattern09::spread[ix]*.55*normal(rng):.10*normal(rng);offset=std::clamp(offset*gr,-.46,.46);double beat=std::max(0.,(j+offset)/4);if(std::any_of(p.hits.begin(),p.hits.end(),[&](auto&h){return std::abs(h.beat-beat)<.075;}))continue;
+   float v=float(std::clamp((p.learned?pattern09::velocity[ix]:.76)*(1+(u(rng)-.5)*.62),.09,1.));p.hits.push_back({beat,v,false});}
  if(p.hits.empty())p.hits.push_back({.5,.7f,false});std::stable_sort(p.hits.begin(),p.hits.end(),[](auto&a,auto&b){return a.beat<b.beat;});return p;
 }
 Audio extractShot(const Audio& a,double sr,const NeuralSeparation* sep,Instrument inst){

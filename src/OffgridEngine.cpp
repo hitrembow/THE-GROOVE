@@ -2,6 +2,7 @@
 #include "RealDrum08.h"
 #include "RealDrum09.h"
 #include "RealMask08.h"
+#include "Recognition091.h"
 #include <cmath>
 #include <algorithm>
 #include <complex>
@@ -138,6 +139,9 @@ Presence recogniseAt(const Audio& a,double sr,int onset,int nextOnset){
     const bool observesTail=(end-onset>=.080*sr)||(end==int(a[0].size())&&onset<.05*sr&&a[0].size()<.50*sr);
     if(observesTail&&late/(peak+1e-12)>.007)p[0]=p[2]*(1-closed);
     if(observesTail&&late/(peak+1e-12)<.025)p[1]=p[2]*closed;
+    namespace t=candidate091;
+    auto improved=logits<t::D,t::K,t::J,t::C>(v,t::mean,t::scale,t::w1,t::b1,t::w2,t::b2,t::w3,t::b3);
+    for(size_t k=0;k<p.size();++k)if(t::blend[k]>0)p[k]=(1.f-t::blend[k])*p[k]+t::blend[k]*sigmoid(improved[k]);
     return p;
 }
 NeuralSeparation separateExperimental(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity){
@@ -272,13 +276,98 @@ std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSepara
         if(!r.supported[k])continue;
         std::vector<Hit> h;std::vector<size_t> ids;
         for(size_t i=0;i<hits.size();++i)if(hits[i].instrument==modelClasses[k]){h.push_back(hits[i]);ids.push_back(i);}
-        auto local=stemSettings(s,modelClasses[k]);auto t=targets(h,length,sr,local);for(size_t i=0;i<t.size();++i)out[ids[i]]=t[i];
+        auto local=stemSettings(s,modelClasses[k]);auto t=targets(h,length,sr,local);
+        for(size_t i=0;i<t.size();++i){
+            auto& e=h[i];
+            if(t[i]!=e.sample && e.instrumentConfidence>0 && e.instrumentConfidence<.67f && s.gridLock){
+                bool overlap=std::any_of(hits.begin(),hits.end(),[&](const Hit& q){return q.instrument!=e.instrument&&structuralHit(q,sr,s.bpm)&&std::abs(q.sample-e.sample)<sr*.025;});
+                if(overlap)t[i]=e.sample;
+            }
+            out[ids[i]]=t[i];
+        }
     }return out;
+}
+// Copy aligned, stereo-linked regions rather than warping an entire stem.
+// Only changed events are subtracted and re-added; untouched portions remain
+// bit-identical before mixing. The raised-cosine taper preserves continuity.
+static Audio editStem(const Audio& stem,const std::vector<Hit>& h,const std::vector<int>& dest,double sr){
+    auto out=stem;const int n=int(stem[0].size());
+    if(h.empty()||dest.size()!=h.size())return out;
+    for(size_t k=0;k<h.size();++k){
+        const auto& e=h[k];int delta=dest[k]-e.sample;
+        if(!e.deleted&&!e.duplicate&&delta==0&&std::abs(e.gain-1.f)<1e-6f)continue;
+        int first=std::max(0,e.sample-int(.003*sr)),last=n;
+        for(auto& q:h)if(q.sample>e.sample&&!q.duplicate)last=std::min(last,std::max(first+1,q.sample-int(.003*sr)));
+        // Region extends into the decay, limited at the next actual attack.
+        const int fadeIn=std::max(1,std::min(int(.002*sr),e.sample-first));
+        const int fadeOut=std::max(1,std::min(int(.009*sr),(last-first)/3));
+        if(last<=first)continue;
+        for(int j=first;j<last;++j){
+            double in=first==0&&e.sample==0?1.:std::clamp(double(j-first)/fadeIn,0.,1.);
+            double tail=std::clamp(double(last-1-j)/fadeOut,0.,1.);
+            float w=float((.5-.5*std::cos(3.141592653589793*in))*(.5-.5*std::cos(3.141592653589793*tail)));
+            int target=(j+delta)%n;if(target<0)target+=n;
+            for(size_t c=0;c<stem.size();++c){
+                float v=stem[c][j]*w;
+                if(!e.duplicate)out[c][j]-=v;
+                if(!e.deleted)out[c][target]+=v*std::clamp(e.gain,0.f,1.f);
+            }
+        }
+    }
+    return out;
+}
+static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparation& r,const Settings& s,double sr){
+    if(sr<=0||original.empty()||result.empty())return;
+    const size_t n=original[0].size();
+    std::vector<float> envelope(n,0.f);
+    bool active=false;
+    for(size_t k=0;k<modelClasses.size();++k){
+        auto inst=modelClasses[k];
+        if(!r.supported[k]||!s.deepRemove[size_t(inst)]||!selectedForRemoval(s,inst))continue;
+        for(auto& e:r.hits[k]){
+            if(e.instrumentConfidence<.50f)continue;
+            int first=std::max(0,e.sample-int(.004*sr));
+            double tail=inst==Instrument::Clap||inst==Instrument::Snare?.155:inst==Instrument::Kick?.13:.10;
+            int end=std::min(int(n),e.sample+int(sr*tail));
+            for(auto& q:r.hits[k])if(q.sample>e.sample){end=std::min(end,q.sample);break;}
+            if(end<=first)continue;
+            active=true;
+            const int release=std::max(1,std::min(int(.028*sr),(end-first)/3));
+            for(int j=first;j<end;++j){
+                float w=float(std::min(std::clamp(double(j-first)/std::max(1,e.sample-first),0.,1.),std::clamp(double(end-j)/release,0.,1.)));
+                envelope[j]=std::max(envelope[j],float(.5-.5*std::cos(3.141592653589793*w)));
+            }
+        }
+    }
+    if(!active)return;
+    std::array<bool,15> ok{};for(size_t k=0;k<15;++k)ok[k]=r.supported[k]&&shape(r.stems[k],original);
+    std::vector<float> guard(n,0.f);
+    for(size_t k=0;k<15;++k)if(ok[k]&&!selectedForRemoval(s,modelClasses[k]))for(auto& e:r.hits[k]){
+        int radius=int(sr*.025);
+        for(int j=std::max(0,e.sample-radius);j<std::min(int(n),e.sample+radius);++j)
+            guard[j]=std::max(guard[j],float(1.-std::abs(e.sample-j)/std::max(1.,double(radius))));
+    }
+    for(size_t j=0;j<n;++j){
+        float w=envelope[j]*std::clamp(s.removeAmount,0.f,1.f);if(w<=0)continue;
+        if(!s.protectOthers){
+            for(auto& c:result)c[j]*=1.f-w;
+            continue;
+        }
+        // Only attenuate the unassigned residual; other separated stems
+        // stay intact. Reduce residual cut around competing protected attacks.
+        w*=1.f-.83f*guard[j];
+        for(size_t c=0;c<result.size();++c){
+            float residual=original[c][j];
+            for(size_t k=0;k<modelClasses.size();++k)if(ok[k])residual-=r.stems[k][c][j];
+            result[c][j]-=w*residual;
+        }
+    }
 }
 Audio renderIsolated(const Audio& a,const NeuralSeparation& r,const std::vector<Hit>& hits,double sr,const Settings& s){
     Audio result=a;if(!r.valid||a.empty())return result;
     bool solo=s.soloInstrument!=Instrument::All;
     if(solo)for(auto& c:result)std::fill(c.begin(),c.end(),0.f);
+    const auto destinations=isolatedTargets(hits,r,int(a[0].size()),sr,s);
     for(size_t k=0;k<modelClasses.size();++k){
         auto inst=modelClasses[k];const auto& stem=r.stems[k];
         if(!r.supported[k]||!shape(stem,a)||(solo&&!instrumentMatches(s.soloInstrument,inst)))continue;
@@ -293,20 +382,19 @@ Audio renderIsolated(const Audio& a,const NeuralSeparation& r,const std::vector<
             }
             gain*=1.f-amount;
         }
-        if(!solo&&gain==1.f&&!s.independentTiming&&!instrumentMatches(s.applyTo,inst))continue;
-        Audio moved;
-        if(!remove){
-            std::vector<Hit> h;for(auto hit:hits)if(hit.instrument==inst)h.push_back(hit);
-            auto local=stemSettings(s,inst);auto dest=targets(h,int(a.front().size()),sr,local);bool changed=false;
-            for(size_t i=0;i<h.size();++i)changed|=dest[i]!=h[i].sample;
-            if(!changed&&!solo&&gain==1.f)continue;
-            moved=changed?render(stem,h,sr,local):stem;
+        std::vector<Hit> h;std::vector<int> dest;bool changed=false;
+        if(!remove)for(size_t i=0;i<hits.size();++i)if(hits[i].instrument==inst){
+            h.push_back(hits[i]);dest.push_back(destinations[i]);
+            changed|=dest.back()!=h.back().sample||h.back().deleted||h.back().duplicate||std::abs(h.back().gain-1.f)>1e-6f;
         }
+        if(!changed&&!solo&&gain==1.f)continue;
+        Audio moved=changed?editStem(stem,h,dest,sr):stem;
         for(size_t c=0;c<a.size();++c)for(size_t i=0;i<a[c].size();++i){
-            float v=(remove?stem[c][i]:moved[c][i])*gain;
+            float v=moved[c][i]*gain;
             result[c][i]+=v-(solo?0.f:stem[c][i]);
         }
     }
+    if(!solo)deepEnvelope(result,a,r,s,sr);
     return result;
 }
 Audio removeNeural(const Audio& a,const NeuralSeparation& r,const Settings& s){

@@ -33,6 +33,8 @@ struct Hit {
     Instrument instrument=Instrument::Unknown;
     float instrumentConfidence=0;
     bool instrumentManual=false;
+    bool gridProtected=false, manualUnlock=false, deleted=false, duplicate=false;
+    float gain=1.f;
     std::array<float,15> classPresence{};
 };
 struct StemTiming {
@@ -47,6 +49,8 @@ struct Settings {
     bool freeMode = false, referenceMode = false, lockKicks = true, allowBassLock=true;
     GrooveMap reference;
     bool removeKick=false, removeClap=false, lockClaps=true;
+    bool gridLock=true, manualEdit=false;
+    std::array<bool,size_t(Instrument::Count)> deepRemove{};
     std::array<bool,size_t(Instrument::Count)> removed{};
     std::array<float,size_t(Instrument::Count)> stemGain=[] {std::array<float,size_t(Instrument::Count)> g{};g.fill(1.f);return g;}();
     float removeAmount=1.f;bool protectOthers=true;Instrument soloInstrument=Instrument::All;
@@ -62,6 +66,8 @@ void classifyInstruments(const Audio&,double sr,std::vector<Hit>&,bool allowKick
 std::vector<Hit> detect(const Audio&, double sr, Profile = Profile::Auto, double sensitivity = 55, bool micro=false);
 GrooveMap extractGroove(const Audio&,double sr,double bpm);
 GrooveMap genreGroove(Preset);
+bool structuralHit(const Hit&,double sr,double bpm);
+void markStructuralHits(std::vector<Hit>&,double sr,double bpm);
 double offsetMs(const Hit&, std::size_t hitIndex, double sr, const Settings&);
 std::vector<int> targets(const std::vector<Hit>&, int length, double sampleRate, const Settings&);
 Audio render(const Audio&, const std::vector<Hit>&, double sr, const Settings&);

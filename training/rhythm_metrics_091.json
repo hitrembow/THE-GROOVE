@@ -1,0 +1,46 @@
+{
+  "loop_families": {
+    "Shaker": {
+      "unique_loops": 42,
+      "onset_estimates": 7473,
+      "bars": 148,
+      "cluster_sizes": [
+        40,
+        38,
+        38,
+        20,
+        10,
+        2
+      ]
+    },
+    "Conga": {
+      "unique_loops": 174,
+      "onset_estimates": 14342,
+      "bars": 403,
+      "cluster_sizes": [
+        123,
+        107,
+        65,
+        46,
+        37,
+        25
+      ]
+    },
+    "Bongo": {
+      "unique_loops": 300,
+      "onset_estimates": 12038,
+      "bars": 620,
+      "cluster_sizes": [
+        179,
+        131,
+        105,
+        99,
+        66,
+        40
+      ]
+    }
+  },
+  "duplicates": 21,
+  "rejected_or_unaligned": 1,
+  "notes": "Aggregate recurrence clusters of labelled real loops; automated timing and relative energy estimates, not MIDI velocity. Not independent validation of musical quality."
+}

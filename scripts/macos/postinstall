@@ -14,7 +14,7 @@ for path in 'VST3/The Groove.vst3' 'Components/The Groove.component'; do
   [[ "$arch_description" == *arm64* ]]
   /usr/bin/codesign --verify --strict --verbose=2 "$bundle"
   version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$bundle/Contents/Info.plist")
-  [ "$version" = "0.9.0" ]
+  [ "$version" = "0.9.1" ]
   echo "OFFGRID Audio: verified $path ($version, arm64)"
 done
 exit 0

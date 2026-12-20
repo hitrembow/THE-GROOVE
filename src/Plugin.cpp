@@ -53,6 +53,10 @@ public:
     void setLoopPlayback(bool on){const juce::SpinLock::ScopedLockType guard(lock);loopPlayback=on;}
     void play(){const juce::SpinLock::ScopedLockType guard(lock);cursor=0;playing=!audition.empty();}
     void stop(){const juce::SpinLock::ScopedLockType guard(lock);playing=false;cursor=0;}
+    struct Position { double fraction=0,seconds=0,duration=0;bool running=false; };
+    Position position(){const juce::SpinLock::ScopedLockType guard(lock);return {audition.empty()?0.:cursor/std::max<size_t>(1,audition[0].size()),cursor/sourceRate,audition.empty()?0.:audition[0].size()/sourceRate,playing};}
+    void seek(double fraction){const juce::SpinLock::ScopedLockType guard(lock);if(!audition.empty())cursor=std::clamp(fraction,0.,.999999)*audition[0].size();}
+
     bool hasEditor() const override{return true;}
     juce::AudioProcessorEditor* createEditor() override;
     double getTailLengthSeconds() const override{return 0;}
@@ -71,7 +75,7 @@ public:
 using I=groove::Instrument;
 static constexpr std::array<I,18> laneTypes={I::Kick,I::Clap,I::Snare,I::OpenHat,I::ClosedHat,I::HiHat,I::Shaker,I::Conga,I::Bongo,I::Timbale,I::Tom,I::Crash,I::Rimshot,I::Clave,I::Cowbell,I::HandDrum,I::TopPerc,I::Unknown};
 static I laneOf(I i){return i;}
-static juce::String laneName(I i){return i==I::HandDrum?"Conga / Bongo":groove::instrumentName(i);}
+static juce::String laneName(I i){return i==I::Unknown?"Others":i==I::HandDrum?"Conga / Bongo":groove::instrumentName(i);}
 juce::Colour instrumentColour(I inst){
     switch(inst){
         case I::Kick:return juce::Colour(0xfffa8c73);
@@ -104,7 +108,25 @@ public:
     const groove::Settings* settings=nullptr;
     double sr=48000;
     double zoom=1,pan=0;
-    bool freeMode=false,isolated=false;
+    bool freeMode=false,isolated=false,manualEditor=false,snap=true,originalView=false,showSelected=false;
+    int laneScroll=0;double playFraction=0;bool playing=false;
+    std::function<void(I)> chooseLane,soloLane,muteLane;
+    std::function<void(int)> duplicate,deleteHit,resetHit;
+    std::function<bool(int,const juce::MouseEvent&)> externalDrag;
+    std::function<void(double)> seek;
+    std::function<void()> beginEdit;
+    I monitor=I::All;const std::array<bool,size_t(I::Count)>* monitorMute=nullptr;
+    int dragged=-1;bool wasExternal=false;
+    std::vector<I> activeLanes()const{
+        std::vector<I> out;
+        for(auto inst:laneTypes){
+            bool found=hits&&std::any_of(hits->begin(),hits->end(),[&](const auto& h){return h.instrument==inst;});
+            if(!found&&drums)found=std::any_of(drums->events.begin(),drums->events.end(),[&](const auto& e){return e.instrument==inst;});
+            if(found&&(!showSelected||filter==I::All||groove::instrumentMatches(filter,inst)))out.push_back(inst);
+        }
+        auto first=std::min(std::max(0,laneScroll),std::max(0,int(out.size())-5));if(first>0)out.erase(out.begin(),out.begin()+first);
+        if(out.size()>5)out.resize(5);return out;
+    }
     const groove::NeuralSeparation* separation=nullptr;
     I filter=I::All;
     int selected=-1;
@@ -114,11 +136,11 @@ public:
     std::function<void(I)> toggleGroup;
     std::function<void(int,I)> add;
     std::function<void()> changed,onSelection;
-    int plotX()const{return juce::jlimit(170,245,getWidth()/5);}
+    int plotX()const{return juce::jlimit(195,228,getWidth()/5);}
     int plotW()const{return std::max(1,getWidth()-plotX()-4);}
-    int waveHeight()const{return std::max(42,(getHeight()-24)/7);}
-    int laneTop()const{return 22+waveHeight()*2;}
-    int laneHeight()const{return std::max(12,(getHeight()-laneTop()-3)/int(laneTypes.size()));}
+    int laneHeight()const{return manualEditor?40:27;}
+    int waveHeight()const{return std::max(50,getHeight()-26-laneHeight()*std::max(1,int(activeLanes().size())));}
+    int laneTop()const{return 22+waveHeight();}
     bool hasAudio()const{return audio&&!audio->empty()&&!audio->front().empty();}
     int len()const{return hasAudio()?int(audio->front().size()):1;}
     double span()const{return std::max(1.,len()/zoom);}
@@ -143,7 +165,7 @@ public:
             return;
         }
         const int x=plotX(),w=plotW(),wh=waveHeight(),lt=laneTop(),lh=laneHeight(),n=len();
-        const int graphBottom=std::min(getHeight()-2,lt+lh*int(laneTypes.size()));
+        const auto lanes=activeLanes();const int graphBottom=std::min(getHeight()-2,lt+lh*int(lanes.size()));
         g.setColour(juce::Colour(0xff182021));g.fillRect(x,0,w,graphBottom);
         // Same ruler for both forms of the waveform and every lane.
         double bpm=settings?settings->bpm:128,beat=sr*60./std::max(1.,bpm),unit=beat/std::max(1,settings?settings->divisions:4);
@@ -160,8 +182,7 @@ public:
             g.setColour(i%div==0?juce::Colour(0xff465551):juce::Colour(0xff303b3a));
             if(visible(xx))g.drawVerticalLine(int(xx),20.f,float(graphBottom));
         }
-        g.setFont(13.f);g.setColour(muted);g.drawText("ORIGINAL",12,22,plotX()-16,wh,juce::Justification::centredLeft);
-        g.setColour(lime);g.drawText("PROCESSED",12,22+wh,plotX()-16,wh,juce::Justification::centredLeft);
+        g.setFont(13.f);g.setColour(lime);g.drawText(monitor!=I::All?"SOLO - "+laneName(monitor):originalView?"ORIGINAL":manualEditor?"RE-GROOVED":"PROCESSED",12,22,plotX()-16,wh,juce::Justification::centredLeft);
         auto drawWave=[&](const groove::Audio& a,bool after,int top){
             if(a.empty())return;
             int vn=int(a.front().size());float half=top+wh*.5f,amp=wh*.45f;
@@ -175,52 +196,56 @@ public:
                 int lo=juce::jlimit(0,vn-1,int(start()+j*span()/w)),hi=std::min(vn,std::max(lo+1,int(start()+(j+1)*span()/w)));
                 while(mark<marks.size()&&marks[mark].first<=hi){last=marks[mark].first;current=marks[mark++].second;}
                 float mn=0,mx=0;for(auto& c:a)for(int k=lo;k<hi;++k){mn=std::min(mn,c[size_t(k)]);mx=std::max(mx,c[size_t(k)]);}
-                auto colour=lo-last>sr*.18?muted:instrumentColour(current);
+                auto colour=lo-last>sr*.18?muted:instrumentColour(current);if(monitor!=I::All&&!groove::instrumentMatches(monitor,current))colour=juce::Colour(0xff485652);
                 g.setColour(colour.withAlpha(after?.95f:.82f));
                 g.drawVerticalLine(x+j,half-juce::jlimit(-1.f,1.f,mx)*amp,half-juce::jlimit(-1.f,1.f,mn)*amp);
             }
             // One colour per marker, no repeated text clutter.
-            for(auto& m:marks){float xx=xpos(m.first);if(!visible(xx))continue;g.setColour(instrumentColour(m.second).withAlpha(.62f));g.drawVerticalLine(int(xx),float(top+4),float(top+wh-4));g.fillEllipse(xx-2.5f,float(top+2),5,5);}
+            for(auto& m:marks){if(showSelected&&filter!=I::All&&!groove::instrumentMatches(filter,m.second))continue;float xx=xpos(m.first);if(!visible(xx))continue;g.setColour(instrumentColour(m.second).withAlpha(.62f));g.drawVerticalLine(int(xx),float(top+4),float(top+wh-4));g.fillEllipse(xx-2.5f,float(top+2),5,5);}
         };
-        drawWave(*audio,false,22);
-        if(processed&&!processed->empty())drawWave(*processed,true,22+wh);else drawWave(*audio,false,22+wh);
+        if(!originalView&&processed&&!processed->empty())drawWave(*processed,true,22);else drawWave(*audio,false,22);
         g.setColour(juce::Colour(0xff52605c));g.drawHorizontalLine(22+wh,float(x),float(x+w));
         g.drawHorizontalLine(lt,0.f,float(getWidth()));
-        for(size_t row=0;row<laneTypes.size();++row){
-            I inst=laneTypes[row];int y=lt+int(row)*lh,cy=y+lh/2;
+        for(size_t row=0;row<lanes.size();++row){
+            I inst=lanes[row];int y=lt+int(row)*lh,cy=y+lh/2;
             auto col=instrumentColour(inst);bool off=removed(inst);bool supported=!isolated||(separation&&groove::supportsInstrument(*separation,inst));
             g.setColour(off?juce::Colour(0xff30292e):juce::Colour(0xff232c2b));g.fillRoundedRectangle(3.f,float(y+1),float(x-9),float(lh-2),3.f);
             if(off){g.setColour(juce::Colour(0xff30292e).withAlpha(.50f));g.fillRect(x,y,w,lh);}
             g.setColour(col);g.fillEllipse(9.f,float(cy-3.5f),7,7);
             g.setFont(juce::FontOptions(float(std::min(13,lh-2))));
             g.setColour(off||!supported?muted:ink);
-            g.drawFittedText(laneName(inst),22,y,x-94,lh,juce::Justification::centredLeft,1);
-            auto btn=juce::Rectangle<int>(x-70,y+2,61,std::max(10,lh-4));
-            g.setColour(off?juce::Colour(0xff453746):juce::Colour(0xff303a38));g.fillRoundedRectangle(btn.toFloat(),3);
-            g.setColour(off?col:muted);g.setFont(juce::FontOptions(float(std::min(11,lh-2))));
-            g.drawFittedText(!supported?"–":off?"Restore":"Remove",btn,juce::Justification::centred,1);
+            g.drawFittedText(laneName(inst),22,y,x-102,lh,juce::Justification::centredLeft,1);
+            if(filter==inst){g.setColour(lime.withAlpha(.22f));g.fillRect(3,y+1,x-9,lh-2);}
+            auto control=[&](int pos,const juce::String& text,bool on){
+                auto b=juce::Rectangle<int>(x-pos,y+3,23,std::max(12,lh-6));g.setColour(on?lime:juce::Colour(0xff303a38));g.fillRoundedRectangle(b.toFloat(),3);
+                g.setColour(on?bg:muted);g.setFont(11.f);g.drawText(text,b,juce::Justification::centred);
+            };
+            control(79,"S",monitor==inst);control(52,"M",monitorMute&&(*monitorMute)[size_t(inst)]);control(25,off?"R":"X",off);
             g.setColour(juce::Colour(0xff3a4542));g.drawHorizontalLine(y,float(x),float(x+w));
             auto drawHit=[&](int p,int dest,bool sel){
                 float a=xpos(p),b=xpos(dest);
                 if(!visible(a)&&!visible(b))return;
                 a=juce::jlimit(float(x),float(x+w),a);b=juce::jlimit(float(x),float(x+w),b);
                 g.setColour(muted.withAlpha(.65f));g.drawVerticalLine(int(a),cy-5.f,cy+5.f);
-                g.setColour(col.withAlpha(off?.28f:1.f));
+                g.setColour(col.withAlpha(off||(monitor!=I::All&&monitor!=inst)?.25f:1.f));
                 if(off){g.drawEllipse(a-3,cy-5.f,6,10,1.f);g.drawLine(a-4,cy+5.f,a+4,cy-5.f,1.f);}
-                else{g.drawLine(a,float(cy),b,float(cy),1.5f);g.fillRoundedRectangle(b-2.7f,cy-5.f,5.4f,10,2);}
+                else{g.drawLine(a,float(cy),b,float(cy),1.5f);g.fillRoundedRectangle(b-2.7f,cy-(manualEditor?12.f:5.f),manualEditor?17.f:7.f,manualEditor?24.f:10.f,2);}
                 if(sel){g.setColour(ink);g.drawEllipse(b-6,cy-7.f,12,14,1.2f);}
             };
             if(hits)for(size_t i=0;i<hits->size();++i){
                 auto& h=(*hits)[i];
-                if(laneOf(h.instrument)==inst&&!dedicatedNear(h))drawHit(h.sample,endPos(int(i)),int(i)==selected);
+                if(laneOf(h.instrument)==inst&&!dedicatedNear(h)&&!h.deleted){drawHit(h.sample,endPos(int(i)),int(i)==selected);if(h.gridProtected){float xx=xpos(endPos(int(i)));if(visible(xx)){g.setColour(muted);g.drawRect(int(xx)+2,cy-9,5,5);}}}
             }
             if(drums)for(auto& e:drums->events)if(e.instrument==inst)drawHit(e.sample,e.sample,false);
         }
+        if(playing){float px=xpos(int(playFraction*len()));if(visible(px)){g.setColour(lime);g.drawVerticalLine(int(px),0.f,float(graphBottom));}}
+    if(hits&&lanes.size()==5){g.setColour(muted.withAlpha(.5f));g.fillRoundedRectangle(float(getWidth()-5),float(lt+std::min(laneScroll,12)*4),4.f,28.f,2);}
     }
     int nearest(float x,int row=-1)const{
         if(!hits||!hasAudio()||x<plotX())return -1;int best=-1;float distance=13;
         for(size_t i=0;i<hits->size();++i){
-            if(row>=0&&row<int(laneTypes.size())&&laneOf((*hits)[i].instrument)!=laneTypes[size_t(row)])continue;
+            auto lanes=activeLanes();if(row>=0&&(row>=int(lanes.size())||laneOf((*hits)[i].instrument)!=lanes[size_t(row)]))continue;
+            if((*hits)[i].deleted)continue;
             if(!visible(xpos(endPos(int(i)))))continue;
             float diff=std::abs(x-xpos(endPos(int(i))));
             if(diff<distance){distance=diff;best=int(i);}
@@ -230,44 +255,61 @@ public:
         if(!hits||i<0||i>=int(hits->size()))return;
         const auto& h=(*hits)[size_t(i)];
         juce::PopupMenu menu;menu.addSectionHeader("Transient instrument");
-        if(!isolated)for(int j=int(I::Unknown);j<int(I::Count);++j){auto inst=I(j);menu.addItem(100+j,groove::instrumentName(inst),true,h.instrument==inst);}
-        menu.addSeparator();menu.addItem(1,h.locked?"Unlock transient":"Lock transient");menu.addItem(2,"Delete marker (not audio)");
+        if(!isolated||h.instrument==I::Unknown)for(int j=int(I::Unknown);j<int(I::Count);++j){auto inst=I(j);menu.addItem(100+j,groove::instrumentName(inst),true,h.instrument==inst);}
+        menu.addSeparator();menu.addItem(1,h.locked||h.gridProtected?"Unlock transient":"Lock transient");menu.addItem(2,manualEditor?"Delete hit":"Delete marker (not audio)");
+        if(manualEditor){menu.addItem(3,"Duplicate hit");menu.addItem(4,"Reset hit");}
         auto safe=juce::Component::SafePointer<Wave>(this);
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),[safe,i](int result){
             if(!safe||!safe->hits||i<0||i>=int(safe->hits->size())||result==0)return;
             if(result==1&&safe->lockHit)safe->lockHit(i);
+            else if(result==2&&safe->manualEditor&&safe->deleteHit)safe->deleteHit(i);
             else if(result==2&&safe->remove){safe->selected=-1;safe->remove(i);}
+            else if(result==3&&safe->duplicate)safe->duplicate(i);
+            else if(result==4&&safe->resetHit)safe->resetHit(i);
             else if(result>=100&&safe->changeInstrument)safe->changeInstrument(i,I(result-100));
             if(safe->onSelection)safe->onSelection();
         });
     }
     void mouseDown(const juce::MouseEvent& e)override{
-        if(!hasAudio())return;
+        if(!hasAudio())return;auto lanes=activeLanes();
         int row=e.y>=laneTop()?(e.y-laneTop())/laneHeight():-1;
+        dragged=-1;wasExternal=false;
         if(e.x<plotX()){
-            if(row>=0&&row<int(laneTypes.size())&&e.x>=plotX()-76&&toggleGroup)toggleGroup(laneTypes[size_t(row)]);
-            return;
+            if(row>=0&&row<int(lanes.size())){
+                auto inst=lanes[size_t(row)];
+                if(chooseLane)chooseLane(inst);
+                if(e.x>=plotX()-25&&toggleGroup)toggleGroup(inst);
+                else if(e.x>=plotX()-52&&muteLane)muteLane(inst);
+                else if(e.x>=plotX()-79&&soloLane)soloLane(inst);
+            }return;
         }
-        selected=nearest(e.position.x,row);
-        if(e.mods.isShiftDown()&&add){add(juce::jlimit(0,len()-1,int(sampleAt(e.position.x))),row>=0&&row<int(laneTypes.size())?laneTypes[size_t(row)]:filter);return;}
+        selected=nearest(e.position.x,row);dragged=selected;
+        if(e.mods.isShiftDown()&&add&&!manualEditor){add(juce::jlimit(0,len()-1,int(sampleAt(e.position.x))),row>=0&&row<int(lanes.size())?lanes[size_t(row)]:filter);return;}
+        if(selected>=0&&chooseLane)chooseLane((*hits)[size_t(selected)].instrument);
+        if(selected>=0&&beginEdit&&!e.mods.isPopupMenu())beginEdit();
         if(onSelection)onSelection();
         if(e.mods.isPopupMenu()&&selected>=0){showMarkerMenu(selected);return;}
+        if(selected<0&&row<0&&seek)seek(std::clamp(sampleAt(e.position.x)/len(),0.,1.));
         repaint();
     }
     void mouseDrag(const juce::MouseEvent& e)override{
-        if(!freeMode||selected<0||!hits||selected>=int(hits->size())||!hasAudio()||!move||e.mods.isPopupMenu())return;
-        if(!groove::instrumentMatches(filter,(*hits)[size_t(selected)].instrument))return;
+        if((!freeMode&&!manualEditor)||dragged<0||!hits||dragged>=int(hits->size())||!hasAudio()||!move||e.mods.isPopupMenu()||wasExternal)return;
+        if(manualEditor&&externalDrag&&externalDrag(dragged,e)){wasExternal=true;return;}
         double desired=sampleAt(e.position.x);
-        move(selected,1000*(desired-(*hits)[size_t(selected)].sample)/sr);repaint();
+        if(manualEditor&&snap&&settings){double unit=sr*60/settings->bpm/std::max(1,settings->divisions);desired=std::round(desired/unit)*unit;}
+        desired=std::clamp(desired,0.,double(len()-1));
+        move(dragged,1000*(desired-(*hits)[size_t(dragged)].sample)/sr);repaint();
     }
-    void mouseUp(const juce::MouseEvent& e)override{if(changed&&!e.mods.isPopupMenu()&&e.getDistanceFromDragStart()>2&&freeMode)changed();}
+    void mouseUp(const juce::MouseEvent& e)override{if(changed&&!wasExternal&&!e.mods.isPopupMenu()&&e.getDistanceFromDragStart()>2&&(freeMode||manualEditor))changed();dragged=-1;}
     void mouseDoubleClick(const juce::MouseEvent& e)override{int row=e.y>=laneTop()?(e.y-laneTop())/laneHeight():-1;int i=nearest(e.position.x,row);if(i>=0&&lockHit)lockHit(i);}
+    void mouseWheelMove(const juce::MouseEvent&,const juce::MouseWheelDetails& w)override{laneScroll=std::max(0,laneScroll+(w.deltaY<0?1:-1));repaint();}
+
 };
 class PatternView09 final:public juce::Component {
 public:
     groove::RhythmPattern* pattern=nullptr;
     std::function<void()> before,changed;
-    int selected=-1;double zoom=1,pan=0;
+    int selected=-1;double zoom=1,pan=0;bool snap=true,playing=false;double playFraction=0;const groove::Audio* generated=nullptr;const groove::Audio* oneShot=nullptr;
     double visibleBeats()const{return pattern?pattern->beats/std::max(1.,zoom):4.;}
     double firstBeat()const{return pattern?std::max(0.,pattern->beats-visibleBeats())*pan:0.;}
     double x(double b)const{return 15+(b-firstBeat())/std::max(.01,visibleBeats())*std::max(1,getWidth()-30);}
@@ -275,15 +317,22 @@ public:
     int nearest(float px)const{if(!pattern)return -1;int best=-1;double distance=14;for(size_t i=0;i<pattern->hits.size();++i){double d=std::abs(px-x(pattern->hits[i].beat));if(d<distance){distance=d;best=int(i);}}return best;}
     void paint(juce::Graphics& g)override{
         g.fillAll(panel);g.setColour(muted);g.setFont(13.f);
-        g.drawText("RE-GROOVE  |  shift-click add  /  right-click remove  /  double-click lock  /  alt-drag velocity",14,8,getWidth()-28,22,juce::Justification::centredLeft);
+        g.drawText("SOURCE ONE-SHOT",14,8,getWidth()-28,22,juce::Justification::centredLeft);
+        auto draw=[&](const groove::Audio* a,int left,int top,int width,int ht,juce::Colour clr){
+            if(!a||a->empty()||a->front().empty()||width<=0)return;g.setColour(clr);
+            const auto& c=a->front();for(int j=0;j<width;++j){int lo=int(int64_t(j)*c.size()/width),hi=std::min(int(c.size()),std::max(lo+1,int(int64_t(j+1)*c.size()/width)));float v=0;for(int z=lo;z<hi;++z)v=std::max(v,std::abs(c[z]));g.drawVerticalLine(left+j,top+ht*.5f-v*ht*.43f,top+ht*.5f+v*ht*.43f);}
+        };
+        draw(oneShot,15,32,getWidth()-30,75,juce::Colour(0xffe6b67a));
         if(!pattern){g.drawText("Select a mode and build a pattern",getLocalBounds(),juce::Justification::centred);return;}
-        int top=53,bottom=getHeight()-42;
-        for(int j=0;j<=int(pattern->beats*4);++j){float px=float(x(j/4.));if(px<15||px>getWidth()-15)continue;g.setColour(j%16==0?muted.withAlpha(.7f):j%4==0?muted.withAlpha(.4f):muted.withAlpha(.16f));g.drawVerticalLine(int(px),38,bottom);if(j%4==0){g.setColour(muted);g.drawText(juce::String(j/16+1)+"."+juce::String(j%16/4+1),int(px)+4,31,40,17,juce::Justification::centredLeft);}}
+        int top=std::max(160,getHeight()*2/3),bottom=getHeight()-42;
+        draw(generated,15,150,getWidth()-30,std::max(30,top-160),juce::Colour(0xffe6b67a));
+        for(int j=0;j<=int(pattern->beats*4);++j){float px=float(x(j/4.));if(px<15||px>getWidth()-15)continue;g.setColour(j%16==0?muted.withAlpha(.7f):j%4==0?muted.withAlpha(.4f):muted.withAlpha(.16f));g.drawVerticalLine(int(px),140,bottom);if(j%4==0){g.setColour(muted);g.drawText(juce::String(j/16+1)+"."+juce::String(j%16/4+1),int(px)+4,118,40,17,juce::Justification::centredLeft);}}
         for(size_t i=0;i<pattern->hits.size();++i){auto& h=pattern->hits[i];float px=float(x(h.beat));if(px<15||px>getWidth()-15)continue;float y=bottom-(bottom-top)*h.gain;g.setColour(h.locked?juce::Colour(0xffffb574):int(i)==selected?juce::Colours::white:lime);g.drawLine(px,float(bottom),px,y,2);g.fillEllipse(px-5,y-5,10,10);g.setColour(muted);if(h.locked)g.drawText("L",int(px)-8,int(y)-23,16,16,juce::Justification::centred);}
+        if(playing){float px=float(x(playFraction*pattern->beats));g.setColour(lime);g.drawVerticalLine(int(px),140,float(bottom));}
         g.setColour(muted);g.drawText(juce::String(int(pattern->hits.size()))+" events | "+juce::String(pattern->beats,1)+" beats",14,bottom+13,getWidth()-28,22,juce::Justification::centredLeft);
     }
     void mouseDown(const juce::MouseEvent& e)override{if(!pattern)return;selected=nearest(e.position.x);if(e.mods.isShiftDown()){if(before)before();pattern->hits.push_back({beatAt(e.position.x),.75f,false,-1});selected=-1;if(changed)changed();}else if(e.mods.isPopupMenu()&&selected>=0&&!pattern->hits[size_t(selected)].locked){if(before)before();pattern->hits.erase(pattern->hits.begin()+selected);selected=-1;if(changed)changed();}else if(selected>=0&&before)before();repaint();}
-    void mouseDrag(const juce::MouseEvent& e)override{if(!pattern||selected<0||selected>=int(pattern->hits.size()))return;auto& h=pattern->hits[size_t(selected)];if(h.locked)return;if(e.mods.isAltDown())h.gain=std::clamp(float(getHeight()-42-e.position.y)/std::max(1,getHeight()-95),.05f,1.f);else h.beat=beatAt(e.position.x);repaint();}
+    void mouseDrag(const juce::MouseEvent& e)override{if(!pattern||selected<0||selected>=int(pattern->hits.size()))return;auto& h=pattern->hits[size_t(selected)];if(h.locked)return;if(e.mods.isAltDown())h.gain=std::clamp(float(getHeight()-42-e.position.y)/std::max(1,getHeight()-42-std::max(160,getHeight()*2/3)),.05f,1.f);else h.beat=snap?std::min(pattern->beats-.001,std::round(beatAt(e.position.x)*4)/4):beatAt(e.position.x);repaint();}
     void mouseUp(const juce::MouseEvent&)override{if(pattern&&selected>=0){std::stable_sort(pattern->hits.begin(),pattern->hits.end(),[](auto&a,auto&b){return a.beat<b.beat;});selected=-1;if(changed)changed();}}
     void mouseDoubleClick(const juce::MouseEvent& e)override{if(!pattern)return;int n=nearest(e.position.x);if(n>=0){if(before)before();pattern->hits[size_t(n)].locked=!pattern->hits[size_t(n)].locked;if(changed)changed();repaint();}}
 };
@@ -304,12 +353,29 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     Processor& proc;
     juce::AudioFormatManager formats;
     juce::LookAndFeel_V4 style;
-    juce::TextButton load{"LOAD LOOP"},play{"PREVIEW"},stop{"STOP"},reset{"RESET"},save{"EXPORT WAV"},original{"ORIGINAL"},loadRef{"LOAD REFERENCE"},clear{"CLEAR LOOP"},restoreAll{"RESTORE ALL"};
+    juce::TextButton load{"LOAD LOOP"},play{"PREVIEW"},stop{"STOP"},reset{"RESET"},save{"EXPORT WAV"},original{"ORIGINAL"},loadRef{"DROP REFERENCE"},clear{"CLEAR LOOP"},restoreAll{"RESTORE ALL"};
     DragButton drag;
     juce::ComboBox mode,profile,preset,grid,applyTo;
     juce::Slider bpm,swing,intensity,human,sense,refBpm,zoomControl,panControl;
     juce::TextButton fit{"FIT"};
-    juce::TextButton grooveTab{"GROOVE"},reTab{"RE-GROOVE"},buildPattern{"BUILD PATTERN"},loadShots{"ADD ONE-SHOTS"},undoPattern{"UNDO"},redoPattern{"REDO"},extractBtn{"SOLO / EXTRACT"},muteBtn{"MUTE"};
+    juce::TextButton grooveTab{"GROOVE"},reTab{"RE-GROOVE"},generateTab{"GENERATE"},buildPattern{"GENERATE PATTERN"},loadShots{"ADD ONE-SHOTS"},undoPattern{"UNDO"},redoPattern{"REDO"},muteBtn{"MUTE"};
+    DragButton extractBtn;juce::TextButton deepBtn{"DEEP REMOVE"},precisionBtn{"PRECISION"},fullMix{"FULL MIX"},showSelectedBtn{"SHOW SELECTED"},snapBtn{"SNAP"},freeBtn{"FREE"},duplicateBtn{"DUPLICATE HIT"},deleteBtn{"DELETE HIT"},resetHitBtn{"RESET HIT"},transferBtn{"TRANSFER PATTERN"};
+    juce::Slider hitGain;juce::Label selectedInfo,monitorInfo;
+    int activeTab=0;bool snapEdit=true;I monitorSolo=I::All;
+    std::array<bool,size_t(I::Count)> monitorMuted{};
+    std::vector<std::vector<groove::Hit>> manualUndo,manualRedo;
+    double dragBeforeMs=0;juce::Rectangle<int> previewWaveArea;
+    Processor::Position playback;
+    struct TabState{
+        groove::Audio source,rendered;groove::DrumAnalysis drums;groove::NeuralSeparation neural;
+        std::vector<groove::Hit> hits,alternate;std::vector<int> dest;groove::Settings settings;
+        groove::RhythmPattern rhythm,base;std::vector<groove::Audio> shots;
+        std::vector<groove::RhythmPattern> undo,redo;std::vector<std::vector<groove::Hit>> manualUndo,manualRedo;
+        bool isolated=false,pattern=false,manual=false,allow=true;
+        double sr=48000,bpm=128,glue=0,remove=100,zoom=1,pan=0;int selected=1;bool protect=true;juce::String stem="Loop",filename="No sample loaded";I manualInstrument=I::All;
+    };
+    std::array<TabState,3> tabs;
+
     juce::ComboBox patternMode,patternClass,patternBars;
     juce::Slider density,complexity,grooveAmount,removeAmount,mixerGain,glue;
     juce::ToggleButton protect{"PROTECT OTHERS"},delta{"DELTA LISTEN"};
@@ -337,20 +403,23 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     std::thread worker;
     bool busy()const{return bool(job);}
     void timerCallback()override{
+        auto wasRunning=playback.running;playback=proc.position();wave.playFraction=playback.fraction;wave.playing=playback.running;
+        patternView.playFraction=playback.fraction;patternView.playing=playback.running;
+        if(playback.running||wasRunning){wave.repaint();patternView.repaint();repaint(outputArea);}
         if(!job)return;
         if(!job->done.load()){
             int stage=job->stage.load();
-            juce::String status=stage==0?"Detecting transients...":stage==1?"Recognising instruments...":stage==2?"Checking kick / clap recurrence...":"Building experimental separation...";
+            juce::String status=stage==0?"Detecting transients...":stage==1?"Recognising instruments...":stage==2?"Checking kick / clap recurrence...":"Separating instruments...";
             if(stage==3)status+=" "+juce::String(job->progress.load())+"%";
             info.setText(status,juce::dontSendNotification);
             return;
         }
-        stopTimer();if(worker.joinable())worker.join();
+        if(worker.joinable())worker.join();
         bool failed=job->failed.load();
         if(!failed){
             auto old=std::move(hits);bool wasIsolated=isolationActive;
             hits=std::move(job->hits);drumAnalysis=std::move(job->drums);neural=std::move(job->separated);
-            alternateHits=groove::isolatedHits(neural);
+            alternateHits=groove::isolatedHits(neural);groove::markStructuralHits(alternateHits,sr,bpm.getValue());groove::markStructuralHits(hits,sr,bpm.getValue());
             if(!alternateHits.empty()){
                 for(auto h:hits){
                     if(std::none_of(alternateHits.begin(),alternateHits.end(),[&](const auto& v){return std::abs(v.sample-h.sample)<sr*.022;})){
@@ -362,7 +431,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             auto& target=wasIsolated&&neural.valid?alternateHits:hits;
             for(auto& h:target){
                 auto match=std::find_if(old.begin(),old.end(),[&](const auto& v){return v.instrument==h.instrument&&std::abs(v.sample-h.sample)<sr*.008;});
-                if(match!=old.end()){h.manualMs=match->manualMs;h.locked=match->locked;}
+                if(match!=old.end()){h.manualMs=match->manualMs;h.locked=match->locked;h.manualUnlock=match->manualUnlock;}
             }
             isolationActive=false;wave.selected=-1;
             smart.setToggleState(neural.valid&&!alternateHits.empty(),juce::dontSendNotification);
@@ -406,7 +475,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             work->done=true;
         });
         info.setText("Detecting transients...",juce::dontSendNotification);
-        updateSettings();startTimer(60);
+        updateSettings();startTimer(40);
     }
     groove::GrooveMap referenceMap;
     double referenceSr=48000;
@@ -435,7 +504,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     groove::StemTiming captureTiming()const{
         groove::StemTiming t;
         t.enabled=true;t.swing=swing.getValue();t.strength=intensity.getValue();t.humanize=human.getValue();
-        t.divisions=grid.getSelectedId()==1?4:2;t.freeMode=mode.getSelectedId()==2;t.referenceMode=mode.getSelectedId()==3;
+        t.divisions=grid.getSelectedId()==1?4:grid.getSelectedId()==2?2:8;t.freeMode=mode.getSelectedId()==3;t.referenceMode=false;
         t.preset=groove::Preset(std::max(0,preset.getSelectedId()-1));
         if(t.referenceMode||t.preset==groove::Preset::House2026||t.preset==groove::Preset::TechHouseGroove)t.divisions=4;
         return t;
@@ -455,8 +524,8 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             auto& v=settings.stemTiming[size_t(inst)];if(v.enabled){t=v;break;}
         }
         swing.setValue(t.swing,juce::dontSendNotification);intensity.setValue(t.strength,juce::dontSendNotification);human.setValue(t.humanize,juce::dontSendNotification);
-        grid.setSelectedId(t.divisions==4?1:2,juce::dontSendNotification);
-        mode.setSelectedId(t.freeMode?2:t.referenceMode?3:1,juce::dontSendNotification);
+        grid.setSelectedId(t.divisions==4?1:t.divisions==2?2:3,juce::dontSendNotification);
+        mode.setSelectedId(t.freeMode?3:t.preset==groove::Preset::TechHouseGroove?2:1,juce::dontSendNotification);
         preset.setSelectedId(int(t.preset)+1,juce::dontSendNotification);
         loadedTiming=captureTiming();timingSelection=selected;
     }
@@ -465,23 +534,59 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         settings.globalTiming=captureTiming();loadedTiming=settings.globalTiming;
         timingSelection=I(std::max(0,applyTo.getSelectedId()-1));
     }
-    void setTab(bool creative){
-        creativeTab=creative;grooveTab.setToggleState(!creative,juce::dontSendNotification);reTab.setToggleState(creative,juce::dontSendNotification);
-        wave.setVisible(!creative);patternView.setVisible(creative);
-        for(auto* c:std::array<juce::Component*,10>{&patternMode,&patternClass,&patternBars,&density,&complexity,&grooveAmount,&buildPattern,&loadShots,&undoPattern,&redoPattern})c->setVisible(creative);
-        creativeInfo.setVisible(creative);
-        for(auto* x:std::array<juce::Component*,8>{&protect,&delta,&extractBtn,&muteBtn,&mixerGain,&removeAmount,&levelLabel,&removeLabel})x->setVisible(!creative);
-        for(auto* c:std::array<juce::Component*,8>{&profile,&mode,&preset,&grid,&swing,&intensity,&human,&sense})c->setVisible(!creative);
+    bool hasChoice(int id)const{for(int j=0;j<applyTo.getNumItems();++j)if(applyTo.getItemId(j)==id)return true;return false;}
+    void updateClasses(){
+        int previous=applyTo.getSelectedId();applyTo.clear(juce::dontSendNotification);applyTo.addItem("All instruments",1);
+        for(auto inst:laneTypes)if(std::any_of(hits.begin(),hits.end(),[&](const auto& h){return h.instrument==inst;}))applyTo.addItem(laneName(inst),int(inst)+1);
+        if(previous>0&&hasChoice(previous))applyTo.setSelectedId(previous,juce::dontSendNotification);else applyTo.setSelectedId(1,juce::dontSendNotification);
+    }
+    void selectLane(I inst){
+        if(hasChoice(int(inst)+1))applyTo.setSelectedId(int(inst)+1,juce::sendNotificationSync);
+    }
+    void setTab(int tab){
+        if(busy()||tab<0||tab>2)return;
+        if(tab!=activeTab){
+            rememberTiming();proc.stop();auto& old=tabs[size_t(activeTab)];
+            old.source=std::move(source);old.rendered=std::move(rendered);old.drums=std::move(drumAnalysis);old.neural=std::move(neural);
+            old.hits=std::move(hits);old.alternate=std::move(alternateHits);old.dest=std::move(dest);old.settings=settings;
+            old.rhythm=std::move(rhythm);old.base=std::move(manualBase);old.shots=std::move(shots);old.undo=std::move(undoHistory);old.redo=std::move(redoHistory);
+            old.manualUndo=std::move(manualUndo);old.manualRedo=std::move(manualRedo);
+            old.isolated=isolationActive;old.pattern=patternActive;old.manual=manualPattern;old.allow=sourceMayHaveKick;old.sr=sr;old.bpm=bpm.getValue();old.stem=stem;old.filename=fileName.getText();old.manualInstrument=manualInstrument;old.glue=glue.getValue();old.remove=removeAmount.getValue();old.protect=protect.getToggleState();old.selected=applyTo.getSelectedId();old.zoom=zoomControl.getValue();old.pan=panControl.getValue();
+            auto& in=tabs[size_t(tab)];
+            source=std::move(in.source);rendered=std::move(in.rendered);drumAnalysis=std::move(in.drums);neural=std::move(in.neural);
+            hits=std::move(in.hits);alternateHits=std::move(in.alternate);dest=std::move(in.dest);settings=in.settings;
+            rhythm=std::move(in.rhythm);manualBase=std::move(in.base);shots=std::move(in.shots);undoHistory=std::move(in.undo);redoHistory=std::move(in.redo);
+            manualUndo=std::move(in.manualUndo);manualRedo=std::move(in.manualRedo);
+            isolationActive=in.isolated;patternActive=in.pattern;manualPattern=in.manual;sourceMayHaveKick=in.allow;sr=in.sr;stem=in.stem;manualInstrument=in.manualInstrument;
+            activeTab=tab;fileName.setText(in.filename,juce::dontSendNotification);bpm.setValue(in.bpm,juce::dontSendNotification);wave.sr=sr;wave.selected=-1;wave.laneScroll=0;
+            patternView.pattern=patternActive?&rhythm:nullptr;smart.setToggleState(isolationActive,juce::dontSendNotification);
+            updateClasses();applyTo.setSelectedId(hasChoice(in.selected)?in.selected:1,juce::dontSendNotification);displayTiming(I(applyTo.getSelectedId()-1));glue.setValue(in.glue,juce::dontSendNotification);removeAmount.setValue(in.remove,juce::dontSendNotification);protect.setToggleState(in.protect,juce::dontSendNotification);zoomControl.setValue(in.zoom,juce::sendNotificationSync);panControl.setValue(in.pan,juce::sendNotificationSync);removeKick.setToggleState(settings.removeKick,juce::dontSendNotification);removeClap.setToggleState(settings.removeClap,juce::dontSendNotification);kick.setToggleState(settings.gridLock,juce::dontSendNotification);
+            monitorSolo=I::All;monitorMuted.fill(false);delta.setToggleState(false,juce::dontSendNotification);sourcePreview=false;original.setToggleState(false,juce::dontSendNotification);
+            proc.setAudio({},sr);
+        }
+        creativeTab=activeTab==2;bool re=activeTab==1,gr=activeTab==0;
+        grooveTab.setToggleState(gr,juce::dontSendNotification);reTab.setToggleState(re,juce::dontSendNotification);generateTab.setToggleState(creativeTab,juce::dontSendNotification);
+        wave.setVisible(!creativeTab);wave.manualEditor=re;patternView.setVisible(creativeTab);
+        for(auto* c:std::array<juce::Component*,6>{&patternClass,&patternBars,&density,&complexity,&grooveAmount,&buildPattern})c->setVisible(creativeTab);
+        patternMode.setVisible(false);loadShots.setVisible(false);undoPattern.setVisible(!gr);redoPattern.setVisible(!gr);
+        creativeInfo.setVisible(creativeTab);for(auto* c:std::array<juce::Component*,8>{&protect,&delta,&extractBtn,&mixerGain,&removeAmount,&levelLabel,&removeLabel,&deepBtn})c->setVisible(gr);
+        muteBtn.setVisible(false);precisionBtn.setVisible(gr);
+        for(auto* c:std::array<juce::Component*,7>{&profile,&mode,&preset,&swing,&intensity,&human,&sense})c->setVisible(gr);
+        grid.setVisible(!creativeTab);applyTo.setVisible(!creativeTab);loadRef.setVisible(re);refInfo.setVisible(re);refBpm.setVisible(re);transferBtn.setVisible(re);
+        for(auto* b:{&snapBtn,&freeBtn,&duplicateBtn,&deleteBtn,&resetHitBtn})b->setVisible(re);hitGain.setVisible(re);selectedInfo.setVisible(re);
+        kick.setVisible(!creativeTab);removeKick.setVisible(gr);removeClap.setVisible(gr);smart.setVisible(false);restoreAll.setVisible(gr);
+        showSelectedBtn.setVisible(!creativeTab);fullMix.setVisible(!creativeTab);monitorInfo.setVisible(!creativeTab);glue.setVisible(gr);glueInfo.setVisible(gr);glueLabel.setVisible(gr);
+        load.setButtonText(creativeTab?"LOAD ONE-SHOT":"LOAD LOOP");buildPattern.setButtonText("GENERATE PATTERN");original.setVisible(!creativeTab);
         for(size_t i=0;i<labels.size();++i)labels[i]->setVisible(labelTargets[i]->isVisible());resized();refresh();
     }
     void pushPattern(){if(!patternActive)return;undoHistory.push_back(rhythm);if(undoHistory.size()>60)undoHistory.erase(undoHistory.begin());redoHistory.clear();}
-    void applyPatternUndo(bool redo){auto& a=redo?redoHistory:undoHistory;auto& b=redo?undoHistory:redoHistory;if(a.empty())return;b.push_back(rhythm);rhythm=a.back();a.pop_back();refresh();}
+    void applyPatternUndo(bool redo){if(activeTab==1){auto& a=redo?manualRedo:manualUndo;auto& b=redo?manualUndo:manualRedo;if(a.empty())return;b.push_back(hits);hits=a.back();a.pop_back();wave.selected=-1;refresh();return;}auto& a=redo?redoHistory:undoHistory;auto& b=redo?undoHistory:redoHistory;if(a.empty())return;b.push_back(rhythm);rhythm=a.back();a.pop_back();refresh();}
     I selectedPatternClass()const{return I(std::max(0,patternClass.getSelectedId()-1));}
     groove::Audio processCreative(){
         if(!patternActive||shots.empty())return {};
         auto newAudio=groove::renderPatternBank(shots,sr,bpm.getValue(),rhythm,manualPattern?int(source.front().size()):0);
         if(!manualPattern||newAudio.empty())return newAudio;
-        auto local=settings;local.independentTiming=true;local.soloInstrument=I::All;
+        auto local=settings;local.independentTiming=true;local.soloInstrument=I::All;local.manualEdit=false;for(auto& t:local.stemTiming)t.enabled=false;
         // Exact untouched other stems + residual; no global warp.
         local.globalTiming.strength=0;local.globalTiming.freeMode=false;for(auto& t:local.stemTiming){t.strength=0;t.freeMode=false;}
         bool same=rhythm.hits.size()==manualBase.hits.size()&&std::abs(rhythm.beats-manualBase.beats)<1.e-9;
@@ -492,29 +597,32 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         float gain=settings.stemGain[size_t(manualInstrument)];if(settings.removed[size_t(manualInstrument)]||(manualInstrument==I::Kick&&settings.removeKick)||(manualInstrument==I::Clap&&settings.removeClap))gain*=1.f-settings.removeAmount;for(size_t c=0;c<originalOthers.size();++c)for(size_t j=0;j<originalOthers[c].size()&&j<newAudio[std::min(c,newAudio.size()-1)].size();++j)originalOthers[c][j]+=gain*newAudio[std::min(c,newAudio.size()-1)][j];return originalOthers;
     }
     void makePattern(){
-        if(busy()||source.empty()){creativeInfo.setText("Load a sample first",juce::dontSendNotification);return;}
-        int m=patternMode.getSelectedId();I target=I(std::max(0,applyTo.getSelectedId()-1));I refClass=selectedPatternClass();if(target==I::All&&refClass!=I::All)target=refClass;
-        groove::RhythmPattern next;std::vector<groove::Audio> bank;bool manual=m==1;
-        if(manual){
-            int k=-1;for(int j=0;j<int(groove::modelClasses.size());++j)if(groove::modelClasses[j]==target)k=j;
-            if(k<0||!neural.valid||!neural.supported[k]){creativeInfo.setText("Choose a reliable instrument in APPLY TO for Manual",juce::dontSendNotification);return;}
-            auto h=neural.hits[size_t(k)];bank=groove::slicePattern(neural.stems[size_t(k)],sr,h);double unit=60*sr/bpm.getValue();next.beats=double(source.front().size())/unit;
-            if(next.beats>32){creativeInfo.setText("Manual supports up to 8 bars",juce::dontSendNotification);return;}
-            for(size_t i=0;i<h.size();++i)next.hits.push_back({h[i].sample/unit,1.f,false,int(i)});smart.setToggleState(true,juce::dontSendNotification);
-        }else{
-            auto shot=groove::extractShot(source,sr,&neural,target);if(!shot.empty())bank.push_back(std::move(shot));for(auto& a:extraShots)bank.push_back(a);
-            if(bank.empty()){creativeInfo.setText("Load a one-shot or select a detected source instrument",juce::dontSendNotification);return;}
-            if(m==2){
-                if(referenceAudio.empty()){creativeInfo.setText("LOAD REFERENCE first",juce::dontSendNotification);return;}
-                groove::NeuralSeparation refSep;if(refClass!=I::All)refSep=groove::separateExperimental(referenceAudio,referenceSr,{},true,65);
-                next=groove::transferPattern(referenceAudio,referenceSr,refBpm.getValue(),refClass,refSep.valid?&refSep:nullptr);
-                if(next.hits.empty()||next.beats>32){creativeInfo.setText("No reliable reference pattern (max 8 bars). Try isolated reference.",juce::dontSendNotification);return;}
-            }else next=groove::generatePattern(refClass==I::All?target:refClass,std::max(1,patternBars.getSelectedId()),density.getValue()/100.,complexity.getValue()/100.,grooveAmount.getValue()/100.,++patternSeed,patternActive&&!manualPattern&&manualInstrument==target?rhythm:groove::RhythmPattern{});
+        if(busy()||source.empty()||activeTab!=2)return;
+        if(source.front().size()>sr*2){creativeInfo.setText("Load a one-shot (max 2 seconds)",juce::dontSendNotification);return;}
+        auto inst=selectedPatternClass();
+        if(inst!=I::Shaker){
+            auto p=groove::recogniseAt(source,sr,0);
+            inst=p[6]>p[7]?I::Conga:I::Bongo;
         }
-        if(next.hits.empty()||bank.empty())return;
-        if(patternActive&&!manual&&m==3&&!manualPattern&&manualInstrument==target&&shots==bank)pushPattern();else {undoHistory.clear();redoHistory.clear();}
-        patternActive=true;manualPattern=manual;manualInstrument=target;shots=std::move(bank);rhythm=std::move(next);if(manual)manualBase=rhythm;patternView.pattern=&rhythm;
-        creativeInfo.setText(juce::String(int(rhythm.hits.size()))+" events | "+(manual?"isolated reconstruction beta":m==2?"transferred timing & velocity":rhythm.learned?"learned rhythm statistics":"rhythm rules / sparse class"),juce::dontSendNotification);refresh();
+        if(patternActive)pushPattern();
+        rhythm=groove::generatePattern(inst,patternBars.getSelectedId(),density.getValue()/100.,complexity.getValue()/100.,grooveAmount.getValue()/100.,++patternSeed);
+        shots={source};patternActive=true;manualPattern=false;manualInstrument=inst;patternView.pattern=&rhythm;zoomControl.setValue(1,juce::sendNotificationSync);panControl.setValue(0,juce::sendNotificationSync);
+        creativeInfo.setText(laneName(inst)+" | "+juce::String(int(rhythm.hits.size()))+" hits | learned pattern",juce::dontSendNotification);refresh();
+    }
+    void applyReferencePattern(){
+        if(activeTab!=1||source.empty()||referenceAudio.empty()||busy())return;
+        auto inst=I(std::max(0,applyTo.getSelectedId()-1));int k=-1;
+        for(int i=0;i<int(groove::modelClasses.size());++i)if(groove::modelClasses[size_t(i)]==inst)k=i;
+        if(k<0||!neural.valid||!neural.supported[k]){info.setText("Select an isolated instrument first",juce::dontSendNotification);return;}
+        if(kick.getToggleState()&&std::any_of(hits.begin(),hits.end(),[&](const auto& h){return h.instrument==inst&&groove::structuralHit(h,sr,bpm.getValue());})){info.setText("Grid-protected instrument: unlock deliberately before transfer",juce::dontSendNotification);return;}
+        auto refSep=groove::separateExperimental(referenceAudio,referenceSr,{},true,65);
+        auto p=groove::transferPattern(referenceAudio,referenceSr,refBpm.getValue(),inst,refSep.valid?&refSep:nullptr);
+        if(p.hits.empty()){info.setText("Reference instrument not reliably detected",juce::dontSendNotification);return;}
+        auto bank=groove::slicePattern(neural.stems[size_t(k)],sr,neural.hits[size_t(k)]);
+        if(bank.empty())return;double length=source.front().size()/(sr*60/bpm.getValue());
+        auto ref=p; p.hits.clear();p.beats=length;
+        for(double start=0;start<length&&ref.beats>0;start+=ref.beats)for(auto hit:ref.hits)if(hit.beat+start<length){hit.beat+=start;p.hits.push_back(hit);}
+        shots=std::move(bank);rhythm=std::move(p);manualPattern=true;patternActive=true;manualInstrument=inst;manualBase={};refresh();
     }
     void chooseExtraShots(){
         if(source.empty()||busy())return;chooser=std::make_unique<juce::FileChooser>("Add compatible one-shots",juce::File{},"*.wav;*.aif;*.aiff;*.flac");auto safe=juce::Component::SafePointer<Editor>(this);
@@ -522,21 +630,21 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     }
     void updateSettings(){
         settings.bpm=bpm.getValue();settings.swing=swing.getValue();settings.strength=intensity.getValue();settings.humanize=human.getValue();
-        settings.divisions=grid.getSelectedId()==1?4:2;
-        settings.freeMode=mode.getSelectedId()==2;settings.referenceMode=mode.getSelectedId()==3;
+        settings.divisions=grid.getSelectedId()==1?4:grid.getSelectedId()==2?2:8;
+        settings.freeMode=mode.getSelectedId()==3;settings.referenceMode=false;settings.manualEdit=activeTab==1;settings.gridLock=kick.getToggleState();
         settings.reference=referenceMap;settings.lockKicks=kick.getToggleState();settings.removeKick=removeKick.getToggleState();settings.removeClap=removeClap.getToggleState();settings.allowBassLock=false;settings.removeAmount=float(removeAmount.getValue()/100.);settings.protectOthers=protect.getToggleState();settings.preset=groove::Preset(std::max(0,preset.getSelectedId()-1));
         bool genre=settings.preset==groove::Preset::House2026||settings.preset==groove::Preset::TechHouseGroove;
         if(settings.referenceMode||genre)settings.divisions=4;
         settings.applyTo=groove::Instrument(std::max(0,applyTo.getSelectedId()-1));
-        wave.filter=settings.applyTo;wave.freeMode=settings.freeMode;
+        wave.filter=settings.applyTo;wave.freeMode=settings.freeMode;wave.snap=snapEdit;wave.monitor=monitorSolo;wave.monitorMute=&monitorMuted;wave.originalView=sourcePreview;
         swing.setEnabled(!settings.freeMode&&!settings.referenceMode);
         for(auto* c:{&intensity,&human})c->setEnabled(!settings.freeMode);
         preset.setEnabled(!settings.freeMode&&!settings.referenceMode);
-        grid.setEnabled(!settings.freeMode&&!settings.referenceMode&&!genre);
+        grid.setEnabled(activeTab==1||(!settings.freeMode&&!settings.referenceMode&&!genre));
         refBpm.setEnabled(!referenceAudio.empty());
-        kick.setEnabled(!settings.freeMode);removeKick.setEnabled(!source.empty());removeClap.setEnabled(!source.empty());clear.setEnabled(!source.empty());save.setEnabled(!rendered.empty());drag.setEnabled(!rendered.empty());
-        smart.setEnabled(neural.valid&&!busy());buildPattern.setEnabled(!source.empty()&&!busy());loadShots.setEnabled(!source.empty()&&!busy());mixerGain.setEnabled(neural.valid&&!busy()&&settings.applyTo!=I::All);muteBtn.setEnabled(mixerGain.isEnabled());extractBtn.setEnabled(mixerGain.isEnabled());patternView.setEnabled(!busy()&&patternActive);
-        load.setEnabled(!busy());play.setEnabled(!busy()&&!rendered.empty());original.setEnabled(!busy()&&!source.empty());wave.setEnabled(!busy());
+        kick.setEnabled(true);removeKick.setEnabled(!source.empty());removeClap.setEnabled(!source.empty());clear.setEnabled(!source.empty());save.setEnabled(!rendered.empty());drag.setEnabled(!rendered.empty());
+        smart.setEnabled(neural.valid&&!busy());buildPattern.setEnabled(!source.empty()&&!busy());transferBtn.setEnabled(!source.empty()&&!referenceAudio.empty()&&!busy());loadShots.setEnabled(!source.empty()&&!busy());mixerGain.setEnabled(neural.valid&&!busy()&&settings.applyTo!=I::All);muteBtn.setEnabled(mixerGain.isEnabled());extractBtn.setEnabled(mixerGain.isEnabled());patternView.setEnabled(!busy()&&patternActive);
+        load.setEnabled(!busy());play.setEnabled(!busy()&&(!rendered.empty()||(activeTab==2&&!source.empty())));original.setEnabled(!busy()&&!source.empty());wave.setEnabled(!busy());
         if(busy()){
             for(auto* c:{static_cast<juce::Component*>(&mode),static_cast<juce::Component*>(&profile),static_cast<juce::Component*>(&applyTo),static_cast<juce::Component*>(&bpm),static_cast<juce::Component*>(&sense),static_cast<juce::Component*>(&reset),static_cast<juce::Component*>(&restoreAll),static_cast<juce::Component*>(&loadRef),static_cast<juce::Component*>(&refBpm),static_cast<juce::Component*>(&clear),static_cast<juce::Component*>(&removeKick),static_cast<juce::Component*>(&removeClap),static_cast<juce::Component*>(&kick),static_cast<juce::Component*>(&swing),static_cast<juce::Component*>(&intensity),static_cast<juce::Component*>(&human),static_cast<juce::Component*>(&preset),static_cast<juce::Component*>(&grid),static_cast<juce::Component*>(&save),static_cast<juce::Component*>(&drag)})c->setEnabled(false);
         }
@@ -544,27 +652,37 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     void refresh(bool audioToo=true){
         rememberTiming();updateSettings();repaint(mapArea);repaint(outputArea);
         if(busy())return;
-        if(source.empty()){wave.repaint();outputInfo.setText("Load a loop to create a final sample",juce::dontSendNotification);return;}
-        bool wantIso=smart.getToggleState()&&neural.valid;
+        if(source.empty()){proc.setAudio({},sr);wave.repaint();patternView.repaint();outputInfo.setText("Load a loop to create a final sample",juce::dontSendNotification);return;}
+        bool wantIso=smart.getToggleState()&&neural.valid&&activeTab!=2;
         if(wantIso!=isolationActive){hits.swap(alternateHits);isolationActive=wantIso;wave.selected=-1;}
         wave.isolated=isolationActive;wave.drums=isolationActive?nullptr:&drumAnalysis;
-        settings.independentTiming=isolationActive;settings.lockClaps=!isolationActive;
+        settings.independentTiming=isolationActive&&activeTab==0;settings.lockClaps=false;settings.lockKicks=settings.gridLock;
+        if(activeTab==1){settings.freeMode=true;settings.manualEdit=true;settings.applyTo=I::All;settings.independentTiming=false;}
+        groove::markStructuralHits(hits,sr,bpm.getValue());
+        updateClasses();
         dest=isolationActive?groove::isolatedTargets(hits,neural,int(source.front().size()),sr,settings):groove::targets(hits,int(source.front().size()),sr,settings);
+        auto inst=I(std::max(0,applyTo.getSelectedId()-1));monitorInfo.setText(monitorSolo==I::All?"FULL MIX":"SOLO - "+laneName(monitorSolo),juce::dontSendNotification);
+        bool hasDeep=settings.deepRemove[size_t(inst)];precisionBtn.setToggleState(!hasDeep,juce::dontSendNotification);deepBtn.setToggleState(hasDeep,juce::dontSendNotification);
         if(audioToo){
-            if(creativeTab&&patternActive){rendered=processCreative();}
-            else if(isolationActive){
-                rendered=groove::renderIsolated(source,neural,hits,sr,settings);
-            }else{
-                // Global mode processes the waveform, never claims independent
-                // edits. Only the dedicated grid remover can cut named drums.
-                auto cleaned=groove::removeGridDrums(source,drumAnalysis,settings.removeKick,settings.removeClap);
-                if(settings.applyTo==I::All)rendered=groove::render(cleaned,hits,sr,settings);
-                else {rendered=std::move(cleaned);for(size_t i=0;i<dest.size();++i)dest[i]=hits[i].sample;}
+            auto outputSettings=settings;outputSettings.soloInstrument=I::All;
+            if((activeTab==2||activeTab==1)&&patternActive){rendered=processCreative();}
+            else if(activeTab==2)rendered.clear();
+            else if(isolationActive){rendered=groove::renderIsolated(source,neural,hits,sr,outputSettings);}
+            else{
+                // No unsafe whole-loop warp: unsupported separation retains timing.
+                rendered=groove::removeGridDrums(source,drumAnalysis,settings.removeKick,settings.removeClap);
+                for(size_t i=0;i<dest.size();++i)dest[i]=hits[i].sample;
             }
-            if(!rendered.empty()){rendered=groove::glueOutput(rendered,sr,glue.getValue(),grDb);if(rendered!=source)groove::preventOvers(rendered,peakDb);else peakDb=0;}
+            if(!rendered.empty()){rendered=groove::glueOutput(rendered,sr,activeTab==0?glue.getValue():0,grDb);if(rendered!=source)groove::preventOvers(rendered,peakDb);else peakDb=0;}
             glueInfo.setText("GR "+juce::String(grDb,1)+" dB"+(peakDb>0?" | peak trim "+juce::String(peakDb,1)+" dB":""),juce::dontSendNotification);
-            if(delta.getToggleState()&&isolationActive&&!creativeTab&&!sourcePreview){auto only=settings;only.independentTiming=false;only.strength=0;only.freeMode=false;only.soloInstrument=I::All;only.stemGain.fill(1);only.applyTo=I::Unknown;auto clean=groove::renderIsolated(source,neural,hits,sr,only);auto d=source;for(size_t c=0;c<d.size();++c)for(size_t j=0;j<d[c].size();++j)d[c][j]-=clean[c][j];proc.setAudio(d,sr);}
-            else proc.setAudio(sourcePreview?source:rendered,sr);
+            if(sourcePreview||rendered.empty())proc.setAudio(source,sr);
+            else if(delta.getToggleState()&&isolationActive&&activeTab==0){
+                auto d=source;for(size_t c=0;c<d.size();++c)for(size_t j=0;j<d[c].size();++j)d[c][j]-=rendered[c][j];proc.setAudio(d,sr);monitorInfo.setText("DELTA - edits",juce::dontSendNotification);
+            }else if(isolationActive&&activeTab!=2&&(monitorSolo!=I::All||std::any_of(monitorMuted.begin(),monitorMuted.end(),[](bool x){return x;}))){
+                auto monitorSettings=outputSettings;monitorSettings.soloInstrument=monitorSolo;
+                if(monitorSolo!=I::All){monitorSettings.removed[size_t(monitorSolo)]=false;if(monitorSolo==I::Kick)monitorSettings.removeKick=false;if(monitorSolo==I::Clap)monitorSettings.removeClap=false;monitorSettings.stemGain[size_t(monitorSolo)]=1.f;}for(size_t k=0;k<monitorMuted.size();++k)if(monitorMuted[k])monitorSettings.stemGain[k]=0.f;
+                auto audio=groove::renderIsolated(source,neural,hits,sr,monitorSettings);proc.setAudio(audio,sr);
+            }else proc.setAudio(rendered,sr);
             patternView.repaint();
             updateSettings();
         }
@@ -583,12 +701,15 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         }else if(settings.applyTo!=I::All)status+=" | enable isolated edit";
         else if((settings.removeKick&&!drumAnalysis.removableKicks)||(settings.removeClap&&!drumAnalysis.removableClaps))status+=" | no reliable match";
         info.setText(status,juce::dontSendNotification);
-        outputInfo.setText("Ready to drag  |  "+stem+"_Groove  |  24-bit / "+juce::String(int(sr))+" Hz",juce::dontSendNotification);
+        if(activeTab==2){info.setText(patternActive?"Pattern ready":"Load and generate a one-shot pattern",juce::dontSendNotification);}
+        if(wave.selected>=0&&wave.selected<int(hits.size())){auto& h=hits[size_t(wave.selected)];selectedInfo.setText(laneName(h.instrument)+"  |  "+juce::String(h.manualMs,1)+" ms",juce::dontSendNotification);hitGain.setValue(h.gain*100,juce::dontSendNotification);}
+        outputInfo.setText("Full Mix  |  "+stem+"_Groove  |  24-bit / "+juce::String(int(sr))+" Hz",juce::dontSendNotification);
     }
     void restoreGroups(){
-        settings.removed.fill(false);settings.stemGain.fill(1.f);settings.soloInstrument=I::All;extractBtn.setButtonText("SOLO / EXTRACT");delta.setToggleState(false,juce::dontSendNotification);glue.setValue(0,juce::dontSendNotification);mixerGain.setValue(100,juce::dontSendNotification);removeAmount.setValue(100,juce::dontSendNotification);removeKick.setToggleState(false,juce::dontSendNotification);removeClap.setToggleState(false,juce::dontSendNotification);
+        settings.removed.fill(false);settings.stemGain.fill(1.f);settings.soloInstrument=I::All;extractBtn.setButtonText("EXTRACT WAV");monitorSolo=I::All;monitorMuted.fill(false);settings.deepRemove.fill(false);delta.setToggleState(false,juce::dontSendNotification);glue.setValue(0,juce::dontSendNotification);mixerGain.setValue(100,juce::dontSendNotification);removeAmount.setValue(100,juce::dontSendNotification);removeKick.setToggleState(false,juce::dontSendNotification);removeClap.setToggleState(false,juce::dontSendNotification);
     }
     void toggleGroup(I inst){
+        if(inst==I::Unknown||inst==I::All)return;
         if(inst!=I::Kick&&inst!=I::Clap){
             if(!isolationActive&&neural.valid&&groove::supportsInstrument(neural,inst)){smart.setToggleState(true,juce::dontSendNotification);refresh();}
             if(!isolationActive||!groove::supportsInstrument(neural,inst)){info.setText("No reliable isolated stem — original retained",juce::dontSendNotification);return;}
@@ -628,7 +749,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         if(busy())return;
         std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(f));
         if(!reader||reader->lengthInSamples<=0||reader->sampleRate<=0){info.setText("Cannot open this audio file",juce::dontSendNotification);return;}
-        if(reader->lengthInSamples>reader->sampleRate*30){info.setText("Prototype accepts loops up to 30 seconds",juce::dontSendNotification);return;}
+        if(reader->lengthInSamples>reader->sampleRate*(activeTab==2?2:30)){info.setText("Prototype accepts loops up to 30 seconds",juce::dontSendNotification);return;}
         int n=int(reader->lengthInSamples),ch=std::min(2,int(reader->numChannels));
         juce::AudioBuffer<float> buffer(ch,n);if(!reader->read(&buffer,0,n,0,true,true)){info.setText("Audio read failed",juce::dontSendNotification);return;}
         proc.stop();patternActive=false;patternView.pattern=nullptr;rhythm={};shots.clear();extraShots.clear();undoHistory.clear();redoHistory.clear();proc.setAudio({},sr);hits.clear();alternateHits.clear();isolationActive=false;dest.clear();rendered.clear();drumAnalysis={};neural={};wave.selected=-1;fit.triggerClick();smart.setToggleState(false,juce::dontSendNotification);restoreGroups();sourcePreview=false;original.setToggleState(false,juce::dontSendNotification);source.assign(size_t(ch),std::vector<float>(size_t(n)));resetTimingState();
@@ -640,7 +761,9 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             bpm.setValue(*suggestion,juce::dontSendNotification);
             bpmStatus="BPM hinted by filename";
         }else bpmStatus="Check source BPM";
-        fileName.setText(f.getFileName(),juce::dontSendNotification);startAnalysis();
+        fileName.setText(f.getFileName(),juce::dontSendNotification);wave.laneScroll=0;manualUndo.clear();manualRedo.clear();
+        if(activeTab==2){patternView.oneShot=&source;auto p=groove::recogniseAt(source,sr,0);patternClass.setSelectedId(p[3]>std::max(p[6],p[7])?int(I::Shaker)+1:int(I::Bongo)+1,juce::dontSendNotification);refresh();}
+        else{double bars=n/(sr*60/bpm.getValue())/4.;zoomControl.setValue(std::max(1.,std::round(bars/2.)),juce::sendNotificationSync);startAnalysis();}
     }
     void analyseReference(){
         if(referenceAudio.empty())return;
@@ -668,22 +791,41 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         if(auto suggestion=groove::tempoHintFromFilename(referenceName.toStdString(),double(n)/referenceSr)){
             refBpm.setValue(*suggestion,juce::dontSendNotification);
         }else refBpm.setValue(bpm.getValue(),juce::dontSendNotification);
-        mode.setSelectedId(3,juce::dontSendNotification);
-        intensity.setValue(65,juce::dontSendNotification);
+        
         analyseReference();
     }
-    bool writeWave(const juce::File& f){
-        if(rendered.empty())return false;
+    bool writeAudio(const juce::File& f,const groove::Audio& data){
+        if(data.empty())return false;
         if(f.existsAsFile()&&!f.deleteFile())return false;
         auto stream=std::unique_ptr<juce::FileOutputStream>(f.createOutputStream());
         if(!stream||!stream->openedOk())return false;
         juce::WavAudioFormat wav;
-        std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(stream.get(),sr,unsigned(rendered.size()),24,{},0));
+        std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(stream.get(),sr,unsigned(data.size()),24,{},0));
         if(!writer)return false;
         stream.release();
-        juce::AudioBuffer<float> buffer(int(rendered.size()),int(rendered.front().size()));
-        for(int c=0;c<buffer.getNumChannels();++c)buffer.copyFrom(c,0,rendered[size_t(c)].data(),buffer.getNumSamples());
+        juce::AudioBuffer<float> buffer(int(data.size()),int(data.front().size()));
+        for(int c=0;c<buffer.getNumChannels();++c)buffer.copyFrom(c,0,data[size_t(c)].data(),buffer.getNumSamples());
         return writer->writeFromAudioSampleBuffer(buffer,0,buffer.getNumSamples());
+    }
+    bool writeWave(const juce::File& f){return writeAudio(f,rendered);}
+    juce::File exportAudio(const groove::Audio& a,const juce::String& name){
+        if(a.empty())return {};auto dir=juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("The Groove Exports");dir.createDirectory();
+        auto f=dir.getNonexistentChildFile(name,".wav");return writeAudio(f,a)?f:juce::File{};
+    }
+    juce::File stemWave(){
+        auto inst=I(std::max(0,applyTo.getSelectedId()-1));if(!groove::supportsInstrument(neural,inst))return {};
+        auto st=settings;st.soloInstrument=inst;auto audio=groove::renderIsolated(source,neural,hits,sr,st);float trim;groove::preventOvers(audio,trim);return exportAudio(audio,stem+"_"+laneName(inst)+"_TG");
+    }
+    juce::File shotWave(int index){
+        if(index<0||index>=int(hits.size()))return {};const auto& h=hits[size_t(index)];int k=-1;
+        for(int i=0;i<int(groove::modelClasses.size());++i)if(groove::modelClasses[i]==h.instrument)k=i;
+        if(k<0||!neural.valid||!neural.supported[k]||h.instrumentConfidence<.5f)return {};
+        auto& a=neural.stems[size_t(k)];int start=std::max(0,h.sample-int(.003*sr)),end=std::min(int(a[0].size()),h.sample+int(.9*sr));
+        for(auto& q:neural.hits[size_t(k)])if(q.sample>h.sample){end=std::min(end,q.sample-int(.002*sr));break;}
+        if(end<=start)return {};
+        groove::Audio shot(a.size());int fade=std::max(1,std::min(int(.008*sr),(end-start)/3));
+        for(size_t c=0;c<a.size();++c){shot[c].assign(a[c].begin()+start,a[c].begin()+end);for(int j=0;j<fade;++j)shot[c][size_t(end-start-1-j)]*=float(.5-.5*std::cos(3.141592653589793*j/fade));}
+        float trim;groove::preventOvers(shot,trim);return exportAudio(shot,laneName(h.instrument)+"_"+juce::String(index+1)+"_TheGroove");
     }
     juce::File tempWave(){
         if(rendered.empty())return {};
@@ -705,7 +847,7 @@ public:
         style.setColour(juce::ComboBox::backgroundColourId,panel);
         style.setColour(juce::ComboBox::outlineColourId,juce::Colour(0xff363d3c));
         style.setColour(juce::ComboBox::textColourId,ink);
-        style.setColour(juce::TextButton::buttonColourId,panel);
+        style.setColour(juce::TextButton::buttonColourId,panel);style.setColour(juce::TextButton::buttonOnColourId,lime);style.setColour(juce::TextButton::textColourOnId,bg);
         style.setColour(juce::TextButton::textColourOffId,ink);
         style.setColour(juce::ToggleButton::textColourId,ink);
         style.setColour(juce::ToggleButton::tickColourId,lime);
@@ -715,13 +857,23 @@ public:
         fileName.setText("No sample loaded",juce::dontSendNotification);
         refInfo.setText("Optional: load a loop to extract its groove",juce::dontSendNotification);
         addAndMakeVisible(wave);wave.audio=&source;wave.processed=&rendered;wave.hits=&hits;wave.targets=&dest;wave.drums=&drumAnalysis;wave.separation=&neural;wave.settings=&settings;wave.toggleGroup=[this](I inst){toggleGroup(inst);};
-        wave.move=[this](int i,double ms){hits[size_t(i)].manualMs=juce::jlimit(-500.,500.,ms);refresh(false);};
-        wave.changed=[this]{refresh();};
+        wave.move=[this](int i,double ms){if(i<0||i>=int(hits.size()))return;auto& h=hits[size_t(i)];if(kick.getToggleState()&&groove::structuralHit(h,sr,bpm.getValue()))return;h.manualMs=juce::jlimit(-10000.,10000.,ms);refresh(false);};
+        wave.chooseLane=[this](I inst){selectLane(inst);};
+        wave.soloLane=[this](I inst){if(!groove::supportsInstrument(neural,inst))return;monitorSolo=monitorSolo==inst?I::All:inst;delta.setToggleState(false,juce::dontSendNotification);refresh();};
+        wave.muteLane=[this](I inst){if(!groove::supportsInstrument(neural,inst))return;monitorMuted[size_t(inst)]=!monitorMuted[size_t(inst)];refresh();};
+        wave.seek=[this](double v){proc.seek(v);};
+        wave.beginEdit=[this]{if(activeTab==1&&wave.selected>=0&&wave.selected<int(hits.size())){dragBeforeMs=hits[size_t(wave.selected)].manualMs;manualUndo.push_back(hits);if(manualUndo.size()>48)manualUndo.erase(manualUndo.begin());manualRedo.clear();}};
+        wave.externalDrag=[this](int i,const juce::MouseEvent& e){if(getScreenBounds().contains(e.getScreenPosition()))return false;if(i<0||i>=int(hits.size()))return false;hits[size_t(i)].manualMs=dragBeforeMs;refresh();auto f=shotWave(i);if(!f.existsAsFile()){info.setText("No reliable hit to export",juce::dontSendNotification);return true;}juce::DragAndDropContainer::performExternalDragDropOfFiles(juce::StringArray{f.getFullPathName()},false,&wave);return true;};
+        wave.duplicate=[this](int i){if(i<0||i>=int(hits.size()))return;auto h=hits[size_t(i)];if(kick.getToggleState()&&groove::structuralHit(h,sr,bpm.getValue()))return;manualUndo.push_back(hits);h.duplicate=true;h.manualMs+=60*1000/bpm.getValue()/4;hits.push_back(h);wave.selected=int(hits.size())-1;refresh();};
+        wave.deleteHit=[this](int i){if(i<0||i>=int(hits.size()))return;manualUndo.push_back(hits);if(hits[size_t(i)].duplicate)hits.erase(hits.begin()+i);else hits[size_t(i)].deleted=true;wave.selected=-1;refresh();};
+        wave.resetHit=[this](int i){if(i<0||i>=int(hits.size()))return;manualUndo.push_back(hits);auto& h=hits[size_t(i)];h.manualMs=0;h.gain=1;h.deleted=false;refresh();};
+
+        wave.changed=[this]{if(activeTab==1)patternActive=false;refresh();};
         wave.onSelection=[this]{refresh(false);};
         wave.changeInstrument=[this](int i,groove::Instrument inst){
             auto& h=hits[size_t(i)];h.instrument=inst;h.instrumentConfidence=1;h.instrumentManual=true;refresh();
         };
-        wave.lockHit=[this](int i){hits[size_t(i)].locked=!hits[size_t(i)].locked;refresh();};
+        wave.lockHit=[this](int i){auto& h=hits[size_t(i)];if(h.gridProtected&&!h.manualUnlock){h.manualUnlock=true;h.gridProtected=false;h.locked=false;}else{h.locked=!h.locked;h.manualUnlock=!h.locked;}refresh();};
         wave.remove=[this](int i){hits.erase(hits.begin()+i);refresh();};
         wave.add=[this](int pos,I inst){
             if(isolationActive){
@@ -735,19 +887,19 @@ public:
             }
             std::stable_sort(hits.begin(),hits.end(),[](auto& a,auto& b){return a.sample<b.sample;});refresh();
         };
-        combo(mode,{"House","Free","Groove Extract"},1,"MODE");combo(profile,{"Auto","Hi-hats","Shakers","Percussion"},1,"DETECTION");
+        combo(mode,{"House","Tech House","Free"},1,"MODE");combo(profile,{"Auto","Hi-hats","Shakers","Percussion"},1,"DETECTION");
         combo(preset,{"Straight swing","Underground","Latin Pocket","UK Shuffle","Funky Pocket","Loose Groove","Tight Club","House 2026","Tech House Groove"},2,"GROOVE");
-        combo(grid,{"1/16","1/8"},1,"GRID");
+        combo(grid,{"1/16","1/8","1/32"},1,"GRID");
         combo(applyTo,{"All instruments","Unclassified","Kick","Hi-hat","Shaker","Conga","Bongo","Timbale","Hand drum","Top percussion","Clap","Open hi-hat","Closed hi-hat","Snare","Tom","Crash","Rimshot","Clave","Cowbell"},1,"APPLY TO");
         applyTo.onChange=[this]{rememberTiming();displayTiming(I(std::max(0,applyTo.getSelectedId()-1)));mixerGain.setValue(100*settings.stemGain[size_t(std::max(0,applyTo.getSelectedId()-1))],juce::dontSendNotification);if(applyTo.getSelectedId()>1&&neural.valid)smart.setToggleState(true,juce::dontSendNotification);refresh();};
         applyTo.setTooltip("Each instrument retains its own groove settings. All changes the default for uncustomized stems; Reset clears overrides.");
         setupSlider(bpm,60,200,.1,128,"SOURCE BPM");setupSlider(swing,50,75,.1,58,"SWING","%");
         setupSlider(intensity,0,100,1,85,"INTENSITY","%");setupSlider(human,0,100,1,0,"HUMANIZE","%");setupSlider(sense,0,100,1,55,"DETECT","%");
-        addAndMakeVisible(grooveTab);addAndMakeVisible(reTab);grooveTab.setToggleState(true,juce::dontSendNotification);grooveTab.onClick=[this]{setTab(false);};reTab.onClick=[this]{setTab(true);};
-        addAndMakeVisible(patternView);patternView.before=[this]{pushPattern();};patternView.changed=[this]{refresh();};
+        addAndMakeVisible(grooveTab);addAndMakeVisible(reTab);addAndMakeVisible(generateTab);grooveTab.setToggleState(true,juce::dontSendNotification);grooveTab.onClick=[this]{setTab(0);};reTab.onClick=[this]{setTab(1);};generateTab.onClick=[this]{setTab(2);};
+        addAndMakeVisible(patternView);patternView.generated=&rendered;patternView.oneShot=&source;patternView.before=[this]{pushPattern();};patternView.changed=[this]{refresh();};
         addAndMakeVisible(creativeInfo);creativeInfo.setColour(juce::Label::textColourId,muted);creativeInfo.setText("Select Manual, Transfer or Generate",juce::dontSendNotification);
         combo(patternMode,{"Manual","Pattern Transfer","Generate"},1,"RE-GROOVE MODE");
-        combo(patternClass,{"All instruments","Unclassified","Kick","Hi-hat","Shaker","Conga","Bongo","Timbale","Hand drum","Top percussion","Clap","Open hi-hat","Closed hi-hat","Snare","Tom","Crash","Rimshot","Clave","Cowbell"},7,"REFERENCE / STYLE");
+        addAndMakeVisible(patternClass);patternClass.addItem("Conga / Bongo",int(I::Bongo)+1);patternClass.addItem("Shaker",int(I::Shaker)+1);patternClass.setSelectedId(int(I::Bongo)+1,juce::dontSendNotification);setupLabel(patternClass,"INSTRUMENT");
         combo(patternBars,{"1 bar","2 bars","3 bars","4 bars"},1,"LENGTH");patternMode.onChange=[this]{creativeInfo.setText("Build pattern to apply new mode",juce::dontSendNotification);};
         for(auto* c:{&density,&complexity,&grooveAmount,&removeAmount,&mixerGain,&glue}){addAndMakeVisible(*c);c->setSliderStyle(juce::Slider::LinearHorizontal);c->setTextBoxStyle(juce::Slider::TextBoxLeft,false,43,20);c->setRange(0,100,1);c->setTextValueSuffix("%");}
         density.setValue(55,juce::dontSendNotification);complexity.setValue(45,juce::dontSendNotification);grooveAmount.setValue(75,juce::dontSendNotification);removeAmount.setValue(100,juce::dontSendNotification);mixerGain.setValue(100,juce::dontSendNotification);glue.setValue(0,juce::dontSendNotification);
@@ -755,15 +907,27 @@ public:
         addAndMakeVisible(protect);protect.setToggleState(true,juce::dontSendNotification);addAndMakeVisible(delta);
         for(auto* l:{&glueInfo,&glueLabel,&levelLabel,&removeLabel}){addAndMakeVisible(*l);l->setColour(juce::Label::textColourId,muted);}
         glueLabel.setText("THE GLUE",juce::dontSendNotification);levelLabel.setText("LEVEL",juce::dontSendNotification);removeLabel.setText("REMOVE",juce::dontSendNotification);
-        for(auto* b:{&buildPattern,&loadShots,&undoPattern,&redoPattern,&extractBtn,&muteBtn})addAndMakeVisible(*b);
+        for(auto* b:{&buildPattern,&loadShots,&undoPattern,&redoPattern,static_cast<juce::TextButton*>(&extractBtn),&muteBtn,&deepBtn,&precisionBtn,&showSelectedBtn,&fullMix,&snapBtn,&freeBtn,&duplicateBtn,&deleteBtn,&resetHitBtn,&transferBtn})addAndMakeVisible(*b);
         buildPattern.onClick=[this]{makePattern();};loadShots.onClick=[this]{chooseExtraShots();};undoPattern.onClick=[this]{applyPatternUndo(false);};redoPattern.onClick=[this]{applyPatternUndo(true);};protect.onClick=[this]{refresh();};delta.onClick=[this]{refresh();};removeAmount.onValueChange=[this]{refresh();};glue.onValueChange=[this]{refresh();};
         mixerGain.onValueChange=[this]{auto inst=I(std::max(0,applyTo.getSelectedId()-1));if(inst!=I::All&&neural.valid){smart.setToggleState(true,juce::dontSendNotification);for(auto k:groove::modelClasses)if(groove::instrumentMatches(inst,k))settings.stemGain[size_t(k)]=float(mixerGain.getValue()/100.);}refresh();};
         muteBtn.onClick=[this]{auto inst=I(std::max(0,applyTo.getSelectedId()-1));if(inst!=I::All)mixerGain.setValue(mixerGain.getValue()>0?0:100);};
-        extractBtn.onClick=[this]{auto inst=I(std::max(0,applyTo.getSelectedId()-1));if(inst==I::All||!groove::supportsInstrument(neural,inst)){info.setText("Select a reliable isolated instrument",juce::dontSendNotification);return;}smart.setToggleState(true,juce::dontSendNotification);settings.soloInstrument=settings.soloInstrument==inst?I::All:inst;extractBtn.setButtonText(settings.soloInstrument==I::All?"SOLO / EXTRACT":"SOLO ACTIVE");refresh();};
+        extractBtn.setButtonText("EXTRACT WAV");extractBtn.produce=[this]{return stemWave();};extractBtn.onClick=[this]{auto f=stemWave();info.setText(f.existsAsFile()?"Instrument WAV saved in The Groove Exports":"No reliable stem",juce::dontSendNotification);};
+        auto setDeep=[this](bool deep){auto inst=I(std::max(0,applyTo.getSelectedId()-1));if(inst!=I::All&&inst!=I::Unknown){settings.deepRemove[size_t(inst)]=deep;refresh();}};
+        deepBtn.onClick=[setDeep]{setDeep(true);};precisionBtn.onClick=[setDeep]{setDeep(false);};
+        fullMix.onClick=[this]{monitorSolo=I::All;monitorMuted.fill(false);delta.setToggleState(false,juce::dontSendNotification);refresh();};
+        showSelectedBtn.setClickingTogglesState(true);showSelectedBtn.onClick=[this]{wave.showSelected=showSelectedBtn.getToggleState();wave.laneScroll=0;wave.repaint();};
+        snapBtn.onClick=[this]{snapEdit=true;wave.snap=true;snapBtn.setToggleState(true,juce::dontSendNotification);freeBtn.setToggleState(false,juce::dontSendNotification);};
+        freeBtn.onClick=[this]{snapEdit=false;wave.snap=false;snapBtn.setToggleState(false,juce::dontSendNotification);freeBtn.setToggleState(true,juce::dontSendNotification);};snapBtn.setToggleState(true,juce::dontSendNotification);
+        transferBtn.onClick=[this]{applyReferencePattern();};
+        addAndMakeVisible(selectedInfo);addAndMakeVisible(monitorInfo);selectedInfo.setColour(juce::Label::textColourId,lime);monitorInfo.setColour(juce::Label::textColourId,lime);
+        setupSlider(hitGain,0,100,1,100,"VELOCITY","%");hitGain.onValueChange=[this]{if(wave.selected>=0&&wave.selected<int(hits.size())){hits[size_t(wave.selected)].gain=float(hitGain.getValue()/100);refresh();}};
+        duplicateBtn.onClick=[this]{if(wave.duplicate&&wave.selected>=0)wave.duplicate(wave.selected);};
+        deleteBtn.onClick=[this]{if(wave.deleteHit&&wave.selected>=0)wave.deleteHit(wave.selected);};
+        resetHitBtn.onClick=[this]{if(wave.resetHit&&wave.selected>=0)wave.resetHit(wave.selected);};
         addAndMakeVisible(refBpm);refBpm.setRange(60,200,.1);refBpm.setValue(128,juce::dontSendNotification);
         refBpm.setSliderStyle(juce::Slider::IncDecButtons);refBpm.setTextBoxStyle(juce::Slider::TextBoxLeft,false,75,24);
         refBpm.setTextValueSuffix(" BPM");refBpm.onValueChange=[this]{analyseReference();};
-        addAndMakeVisible(kick);kick.setToggleState(true,juce::dontSendNotification);
+        addAndMakeVisible(kick);kick.setButtonText("SMART GRID LOCK");kick.setToggleState(true,juce::dontSendNotification);
         addAndMakeVisible(loopPreview);loopPreview.setToggleState(true,juce::dontSendNotification);
         addAndMakeVisible(removeKick);addAndMakeVisible(removeClap);
         addAndMakeVisible(smart);smart.setTooltip("Estimated stems: edit independently, with unassigned audio retained. Separation is experimental and may leave bleed. Turn off for whole-loop groove and dedicated grid removal.");smart.onClick=[this]{refresh();};
@@ -776,17 +940,17 @@ public:
         removeKick.onClick=[this]{refresh();};removeClap.onClick=[this]{refresh();};
         clear.onClick=[this]{clearLoop();};restoreAll.onClick=[this]{restoreGroups();refresh();};
         loopPreview.onClick=[this]{proc.setLoopPlayback(loopPreview.getToggleState());};
-        mode.onChange=[this]{refresh();};grid.onChange=[this]{refresh();};preset.onChange=[this]{
+        mode.onChange=[this]{if(mode.getSelectedId()==2)preset.setSelectedId(int(groove::Preset::TechHouseGroove)+1,juce::dontSendNotification);else if(mode.getSelectedId()==1)preset.setSelectedId(int(groove::Preset::House2026)+1,juce::dontSendNotification);refresh();};grid.onChange=[this]{refresh();};preset.onChange=[this]{
             const std::array<double,9> amounts={50,58,56,66.7,60,55,53,50,50};
             swing.setValue(amounts[size_t(std::max(0,preset.getSelectedId()-1))],juce::dontSendNotification);refresh();
         };
         profile.onChange=[this]{analyse();};
-        bpm.onValueChange=[this]{bpmStatus="Manual BPM";if(!bpm.isMouseButtonDown()){analyseDedicated();if(isolationActive)refresh();else analyse();}else refresh(false);};
-        bpm.onDragEnd=[this]{analyseDedicated();if(isolationActive)refresh();else analyse();};
+        bpm.onValueChange=[this]{if(activeTab==2){refresh();return;}bpmStatus="Manual BPM";if(!bpm.isMouseButtonDown()){analyseDedicated();if(isolationActive)refresh();else analyse();}else refresh(false);};
+        bpm.onDragEnd=[this]{if(activeTab==2){refresh();return;}analyseDedicated();if(isolationActive)refresh();else analyse();};
         for(auto* slider:{&swing,&intensity,&human})slider->onValueChange=[this]{refresh();};
         sense.onDragEnd=[this]{analyse();};sense.onValueChange=[this]{if(!sense.isMouseButtonDown())analyse();};
         kick.onClick=[this]{refresh();};play.onClick=[this]{proc.play();};stop.onClick=[this]{proc.stop();};
-        reset.onClick=[this]{if(creativeTab){patternActive=false;patternView.pattern=nullptr;rhythm={};shots.clear();undoHistory.clear();redoHistory.clear();}restoreGroups();for(auto* list:{&hits,&alternateHits})for(auto& h:*list){h.manualMs=0;h.locked=false;}swing.setValue(50,juce::dontSendNotification);intensity.setValue(0,juce::dontSendNotification);human.setValue(0,juce::dontSendNotification);resetTimingState();refresh();};
+        reset.onClick=[this]{if(activeTab!=0){patternActive=false;patternView.pattern=nullptr;rhythm={};shots.clear();undoHistory.clear();redoHistory.clear();}restoreGroups();for(auto* list:{&hits,&alternateHits}){list->erase(std::remove_if(list->begin(),list->end(),[](const auto& h){return h.duplicate;}),list->end());}for(auto* list:{&hits,&alternateHits})for(auto& h:*list){h.manualMs=0;h.locked=false;h.manualUnlock=false;h.deleted=false;h.gain=1;}wave.selected=-1;swing.setValue(50,juce::dontSendNotification);intensity.setValue(0,juce::dontSendNotification);human.setValue(0,juce::dontSendNotification);resetTimingState();refresh();};
         original.setClickingTogglesState(true);original.onClick=[this]{sourcePreview=original.getToggleState();refresh();};
         load.onClick=[this]{
             chooser=std::make_unique<juce::FileChooser>("Choose a loop",juce::File{},"*.wav;*.aif;*.aiff;*.flac;*.mp3");
@@ -806,19 +970,19 @@ public:
         };
         drag.produce=[this]{return tempWave();};
         info.setText("Load a loop to begin",juce::dontSendNotification);
-        setSize(1230,1010);setResizable(true,true);setResizeLimits(940,900,1600,1200);resetTimingState();setTab(false);updateSettings();
+        setSize(1330,930);setResizable(true,true);setResizeLimits(1050,800,1600,1200);resetTimingState();setTab(0);updateSettings();startTimer(40);
     }
     ~Editor()override{stopTimer();if(job)job->cancel=true;if(worker.joinable())worker.join();proc.stop();setLookAndFeel(nullptr);}
     bool isInterestedInFileDrag(const juce::StringArray& files) override{return !files.isEmpty();}
     void filesDropped(const juce::StringArray& files,int x,int y)override{
         if(files.isEmpty()||busy())return;
-        if(loadRef.getBounds().contains(x,y)||refInfo.getBounds().contains(x,y)||refBpm.getBounds().contains(x,y))
+        if(activeTab==1&&(loadRef.getBounds().contains(x,y)||refInfo.getBounds().contains(x,y)||refBpm.getBounds().contains(x,y)))
             loadReference(juce::File(files[0]));
         else loadFile(juce::File(files[0]));
     }
     void paint(juce::Graphics& g)override{
         g.fillAll(bg);g.setColour(lime);g.setFont(juce::FontOptions(30.f,juce::Font::bold));g.drawText("THE GROOVE",20,10,getWidth()-40,40,juce::Justification::centredLeft);
-        g.setFont(12);g.setColour(muted);g.drawText("OFFGRID AUDIO  |  0.9.0 DEVELOPMENT BETA",20,47,250,20,juce::Justification::centredLeft);
+        g.setFont(12);g.setColour(muted);g.drawText("OFFGRID AUDIO  |  0.9.1 DEVELOPMENT BETA",20,47,250,20,juce::Justification::centredLeft);
         if(!mapArea.isEmpty()){
             g.setColour(panel);g.fillRoundedRectangle(mapArea.toFloat(),5);
             auto view=mapArea.reduced(10,4);
@@ -855,44 +1019,54 @@ public:
             auto box=outputArea.reduced(9);g.setColour(lime);g.setFont(12.f);
             g.drawText("FINAL SAMPLE",box.getX(),box.getY(),104,17,juce::Justification::centredLeft);
             if(!rendered.empty()){
-                int x=box.getX()+112,y=box.getY()+3,w=86,h=box.getHeight()-5;
+                int x=previewWaveArea.getX(),y=previewWaveArea.getY(),w=previewWaveArea.getWidth(),h=previewWaveArea.getHeight();
+                g.setColour(muted);g.drawText(juce::String(playback.seconds,2)+" / "+juce::String(playback.duration,2)+" s",box.getX(),box.getY()+20,112,20,juce::Justification::centredLeft);
                 g.setColour(juce::Colour(0xff15201d));g.fillRoundedRectangle(float(x),float(y),float(w),float(h),3);
                 auto& c=rendered.front();g.setColour(lime);
-                for(int j=0;j<w;++j){int a=int(int64_t(j)*c.size()/w),b=std::max(a+1,int(int64_t(j+1)*c.size()/w));float p=0;for(int k=a;k<std::min(int(c.size()),b);++k)p=std::max(p,std::abs(c[size_t(k)]));g.drawVerticalLine(x+j,y+h*.5f-p*h*.42f,y+h*.5f+p*h*.42f);}
+                for(int j=0;j<w;++j){int a=int(int64_t(j)*c.size()/w),b=std::max(a+1,int(int64_t(j+1)*c.size()/w));float p=0;for(int k=a;k<std::min(int(c.size()),b);++k)p=std::max(p,std::abs(c[size_t(k)]));g.setColour(double(j)/std::max(1,w)<playback.fraction?lime:muted.withAlpha(.55f));g.drawVerticalLine(x+j,y+h*.5f-p*h*.42f,y+h*.5f+p*h*.42f);}
             }
         }
     }
+    void mouseDown(const juce::MouseEvent& e)override{if(previewWaveArea.contains(e.getPosition())&&!rendered.empty()){proc.seek(double(e.x-previewWaveArea.getX())/std::max(1,previewWaveArea.getWidth()));}}
     void resized()override{
-        auto r=getLocalBounds().reduced(18);auto h=r.removeFromTop(50);reTab.setBounds(h.removeFromRight(135).reduced(3,9));grooveTab.setBounds(h.removeFromRight(135).reduced(3,9));
+        auto r=getLocalBounds().reduced(18);auto h=r.removeFromTop(50);generateTab.setBounds(h.removeFromRight(135).reduced(3,9));reTab.setBounds(h.removeFromRight(135).reduced(3,9));grooveTab.setBounds(h.removeFromRight(135).reduced(3,9));
         auto toolbar=r.removeFromTop(32);
-        load.setBounds(toolbar.removeFromLeft(108));toolbar.removeFromLeft(6);
-        clear.setBounds(toolbar.removeFromRight(97).reduced(2,0));reset.setBounds(toolbar.removeFromRight(63).reduced(2,0));
-        stop.setBounds(toolbar.removeFromRight(60).reduced(2,0));original.setBounds(toolbar.removeFromRight(88).reduced(2,0));play.setBounds(toolbar.removeFromRight(85).reduced(2,0));fileName.setBounds(toolbar);
-        r.removeFromTop(8);
-        auto nav=r.removeFromTop(27);
-        fit.setBounds(nav.removeFromRight(55).reduced(2,1));zoomControl.setBounds(nav.removeFromLeft(155).reduced(2,1));panControl.setBounds(nav.reduced(2,1));
-        auto main=r.removeFromTop(std::max(245,getHeight()-528));wave.setBounds(main);patternView.setBounds(main);
-        auto statusRow=r.removeFromTop(23);
-        restoreAll.setBounds(statusRow.removeFromRight(112).reduced(2,1));
-        markerInfo.setBounds(statusRow.removeFromRight(std::min(280,statusRow.getWidth()/3)));info.setBounds(statusRow);
-        r.removeFromTop(5);auto refRow=r.removeFromTop(28);
-        loadRef.setBounds(refRow.removeFromLeft(142));refRow.removeFromLeft(6);
-        refBpm.setBounds(refRow.removeFromRight(130));refInfo.setBounds(refRow);
-        mapArea=juce::Rectangle<int>(); // grid position is shown directly in the editor
-        r.removeFromTop(23);auto combos=r.removeFromTop(31);
-        const int w=combos.getWidth()/5;
-        if(!creativeTab){for(auto* c:{&mode,&profile,&preset,&grid,&applyTo})c->setBounds(combos.removeFromLeft(w).reduced(4,0));}else{for(auto* c:{&patternMode,&patternClass,&patternBars,&applyTo})c->setBounds(combos.removeFromLeft(w).reduced(4,0));buildPattern.setBounds(combos.reduced(3,0));}
-        r.removeFromTop(23);auto sliders=r.removeFromTop(31);const int kw=sliders.getWidth()/5;
-        if(!creativeTab){for(auto* s:{&bpm,&swing,&intensity,&human,&sense})s->setBounds(sliders.removeFromLeft(kw).reduced(4,0));}else{bpm.setBounds(sliders.removeFromLeft(kw).reduced(4,0));density.setBounds(sliders.removeFromLeft(kw).reduced(4,0));complexity.setBounds(sliders.removeFromLeft(kw).reduced(4,0));grooveAmount.setBounds(sliders.removeFromLeft(kw).reduced(4,0));loadShots.setBounds(sliders.reduced(3,0));}
-        r.removeFromTop(3);auto bottom=r.removeFromTop(28);
-        kick.setBounds(bottom.removeFromLeft(112));removeKick.setBounds(bottom.removeFromLeft(132));removeClap.setBounds(bottom.removeFromLeft(132));loopPreview.setBounds(bottom.removeFromLeft(142));smart.setBounds(bottom.removeFromLeft(190));
-        r.removeFromTop(3);auto mx=r.removeFromTop(27);
-        if(creativeTab){undoPattern.setBounds(mx.removeFromLeft(66).reduced(2,0));redoPattern.setBounds(mx.removeFromLeft(66).reduced(2,0));creativeInfo.setBounds(mx);}
-        else{protect.setBounds(mx.removeFromLeft(148));delta.setBounds(mx.removeFromLeft(108));extractBtn.setBounds(mx.removeFromLeft(120));muteBtn.setBounds(mx.removeFromLeft(65));levelLabel.setBounds(mx.removeFromLeft(46));mixerGain.setBounds(mx.removeFromLeft(105));removeLabel.setBounds(mx.removeFromLeft(57));removeAmount.setBounds(mx.removeFromLeft(105));}
-        auto gg=r.removeFromTop(28);glueLabel.setBounds(gg.removeFromLeft(83));glue.setBounds(gg.removeFromLeft(150));glueInfo.setBounds(gg.removeFromLeft(300));r.removeFromTop(2);outputArea=r.removeFromTop(50);
-        auto out=outputArea.reduced(7);drag.setBounds(out.removeFromRight(135));out.removeFromRight(5);save.setBounds(out.removeFromRight(105));
-        out.removeFromLeft(std::min(205,out.getWidth()));outputInfo.setBounds(out);
+        load.setBounds(toolbar.removeFromLeft(145));toolbar.removeFromLeft(6);
+        clear.setBounds(toolbar.removeFromRight(112).reduced(2,0));reset.setBounds(toolbar.removeFromRight(63).reduced(2,0));
+        stop.setBounds(toolbar.removeFromRight(60).reduced(2,0));original.setBounds(toolbar.removeFromRight(activeTab==2?0:88).reduced(2,0));play.setBounds(toolbar.removeFromRight(85).reduced(2,0));fileName.setBounds(toolbar);
+        r.removeFromTop(8);auto nav=r.removeFromTop(30);
+        fit.setBounds(nav.removeFromRight(55).reduced(2,1));zoomControl.setBounds(nav.removeFromRight(130).reduced(2,1));panControl.setBounds(nav.removeFromRight(145).reduced(2,1));
+        showSelectedBtn.setBounds(nav.removeFromLeft(115).reduced(2,1));monitorInfo.setBounds(nav.removeFromLeft(130));fullMix.setBounds(nav.removeFromLeft(88).reduced(2,1));
+        if(activeTab==1){snapBtn.setBounds(nav.removeFromLeft(70).reduced(2,1));freeBtn.setBounds(nav.removeFromLeft(64).reduced(2,1));}
+        r.removeFromTop(3);int controls=activeTab==0?232:activeTab==1?192:162;
+        auto main=r.removeFromTop(std::max(180,r.getHeight()-controls-95));wave.setBounds(main);patternView.setBounds(main);
+        auto status=r.removeFromTop(23);restoreAll.setBounds(status.removeFromRight(110).reduced(2,1));markerInfo.setBounds(status.removeFromRight(std::min(300,status.getWidth()/3)));info.setBounds(status);
+        r.removeFromTop(5);
+        if(activeTab==0){
+            auto top=r.removeFromTop(150);auto left=top.removeFromLeft(top.getWidth()*52/100).reduced(2,0);auto right=top.reduced(6,0);
+            auto co=left.removeFromTop(19);juce::ignoreUnused(co);auto combos=left.removeFromTop(30);int w=combos.getWidth()/5;
+            for(auto* c:{&mode,&profile,&preset,&grid,&applyTo})c->setBounds(combos.removeFromLeft(w).reduced(3,0));
+            left.removeFromTop(25);auto sliders=left.removeFromTop(30);int kw=sliders.getWidth()/5;
+            for(auto* c:{&bpm,&swing,&intensity,&human,&sense})c->setBounds(sliders.removeFromLeft(kw).reduced(3,0));
+            left.removeFromTop(8);auto flags=left.removeFromTop(27);kick.setBounds(flags.removeFromLeft(140));removeKick.setBounds(flags.removeFromLeft(112));removeClap.setBounds(flags.removeFromLeft(112));
+            auto buttons=right.removeFromTop(28);extractBtn.setBounds(buttons.removeFromRight(117).reduced(2,0));precisionBtn.setBounds(buttons.removeFromLeft(105).reduced(2,0));deepBtn.setBounds(buttons.removeFromLeft(115).reduced(2,0));
+            right.removeFromTop(16);auto sliders2=right.removeFromTop(30);levelLabel.setBounds(sliders2.removeFromLeft(45));mixerGain.setBounds(sliders2.removeFromLeft(sliders2.getWidth()/2));removeLabel.setBounds(sliders2.removeFromLeft(60));removeAmount.setBounds(sliders2);
+            right.removeFromTop(10);auto toggles=right.removeFromTop(30);protect.setBounds(toggles.removeFromLeft(155));delta.setBounds(toggles.removeFromLeft(110));
+            auto gg=r.removeFromTop(30);glueLabel.setBounds(gg.removeFromLeft(85));glue.setBounds(gg.removeFromLeft(170));glueInfo.setBounds(gg.removeFromLeft(210));loopPreview.setBounds(gg.removeFromLeft(145));
+        }else if(activeTab==1){
+            auto row=r.removeFromTop(31);loadRef.setBounds(row.removeFromLeft(160));refBpm.setBounds(row.removeFromRight(120));transferBtn.setBounds(row.removeFromRight(160));refInfo.setBounds(row);
+            r.removeFromTop(23);auto opts=r.removeFromTop(31);applyTo.setBounds(opts.removeFromLeft(160).reduced(4,0));bpm.setBounds(opts.removeFromLeft(130).reduced(4,0));grid.setBounds(opts.removeFromLeft(100).reduced(4,0));hitGain.setBounds(opts.removeFromLeft(160).reduced(4,0));selectedInfo.setBounds(opts);
+            r.removeFromTop(8);auto edits=r.removeFromTop(28);kick.setBounds(edits.removeFromLeft(150));undoPattern.setBounds(edits.removeFromLeft(65));redoPattern.setBounds(edits.removeFromLeft(65));duplicateBtn.setBounds(edits.removeFromLeft(115));deleteBtn.setBounds(edits.removeFromLeft(100));resetHitBtn.setBounds(edits.removeFromLeft(100));loopPreview.setBounds(edits.removeFromLeft(145));
+        }else{
+            r.removeFromTop(19);auto row=r.removeFromTop(31);int w=row.getWidth()/7;
+            for(auto* c:{&patternClass,&patternBars})c->setBounds(row.removeFromLeft(w).reduced(4,0));
+            for(auto* c:{&bpm,&density,&complexity,&grooveAmount})c->setBounds(row.removeFromLeft(w).reduced(4,0));buildPattern.setBounds(row.reduced(3,0));
+            r.removeFromTop(8);auto edits=r.removeFromTop(30);undoPattern.setBounds(edits.removeFromLeft(70));redoPattern.setBounds(edits.removeFromLeft(70));loopPreview.setBounds(edits.removeFromLeft(145));creativeInfo.setBounds(edits);
+        }
+        outputArea=getLocalBounds().reduced(18).removeFromBottom(58);auto out=outputArea.reduced(7);drag.setBounds(out.removeFromRight(135));out.removeFromRight(5);save.setBounds(out.removeFromRight(105));
+        out.removeFromLeft(115);previewWaveArea=out.removeFromLeft(std::max(100,out.getWidth()*55/100)).reduced(3,2);outputInfo.setBounds(out);
     }
+
 
 };
 juce::AudioProcessorEditor* Processor::createEditor(){return new Editor(*this);}

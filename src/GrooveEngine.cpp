@@ -403,14 +403,48 @@ GrooveMap genreGroove(Preset preset){
     for(size_t i=0;i<16;++i){map.offsets[i]=pattern[i%4];map.confidence[i]=.8;}
     map.valid=true;return map;
 }
+bool structuralHit(const Hit& h,double sr,double bpm){
+    if(sr<=0||bpm<=0)return false;
+    if(h.manualUnlock)return false;
+    if(h.gridProtected||h.instrument==Instrument::Kick||h.instrument==Instrument::OpenHat)return true;
+    const double beat=sr*60/bpm, pos=h.sample/beat;
+    const double q=std::round(pos), half=std::round(pos*2)/2.;
+    if(h.instrument==Instrument::Clap||h.instrument==Instrument::Snare)
+        return std::abs(pos-q)*beat<sr*.045;
+    if(h.instrument==Instrument::ClosedHat||h.instrument==Instrument::HiHat)
+        return std::abs(pos-half)*beat<sr*.032;
+    return false;
+}
+void markStructuralHits(std::vector<Hit>& hits,double sr,double bpm){
+    if(sr<=0||bpm<=0)return;
+    const double beat=sr*60/bpm;
+    for(auto& h:hits){
+        h.gridProtected=false;
+        if(h.manualUnlock)continue;
+        if(structuralHit(h,sr,bpm)){h.gridProtected=true;continue;}
+        // Repeated hats and backbeat drums can carry intentional native delays.
+        // Match rhythmic phase across beats, not a forced quantized grid.
+        if(h.instrument!=Instrument::Clap&&h.instrument!=Instrument::Snare&&h.instrument!=Instrument::ClosedHat&&h.instrument!=Instrument::HiHat)continue;
+        double pos=h.sample/beat, grid=(h.instrument==Instrument::Clap||h.instrument==Instrument::Snare)?std::round(pos):std::round(pos*2)/2.;
+        if(std::abs(pos-grid)*beat>sr*.065)continue;
+        int recurrent=0;
+        for(auto& q:hits){
+            if(q.instrument!=h.instrument||&q==&h)continue;
+            double gap=(q.sample-h.sample)/beat;
+            if(std::abs(gap)>=.9&&std::abs(gap-std::round(gap))*beat<sr*.018)++recurrent;
+        }
+        h.gridProtected=recurrent>=2;
+    }
+}
 double offsetMs(const Hit& h,std::size_t index,double sr,const Settings& s){
     if(h.locked||sr<=0||!instrumentMatches(s.applyTo,h.instrument))return 0;
+    if(s.gridLock && (structuralHit(h,sr,s.bpm)||h.instrument==Instrument::Unknown))return 0;
     const double bpm=clamp(s.bpm,40.,250.),unit=60000./bpm/std::max(1,s.divisions),pos=h.sample*1000./sr;
     const long step=std::lround(pos/unit);
     const int q=int((step%4+4)%4);
-    if(s.freeMode)return clamp(h.manualMs,-500.,500.);
-    if(s.lockClaps && h.instrument==Instrument::Clap)return 0;
-    if(s.lockKicks&&(h.instrument==Instrument::Kick||(s.allowBassLock&&h.instrument==Instrument::Unknown&&h.bass>.63f&&std::abs(pos-std::round(pos/(60000./bpm))*(60000./bpm))<30.)))return 0;
+    if(s.freeMode||s.manualEdit)return clamp(h.manualMs,-10000.,10000.);
+    if(s.lockClaps && h.instrument==Instrument::Clap && !h.manualUnlock && !s.gridLock)return 0;
+    if(s.lockKicks&&!h.manualUnlock&&(h.instrument==Instrument::Kick||(s.allowBassLock&&h.instrument==Instrument::Unknown&&h.bass>.63f&&std::abs(pos-std::round(pos/(60000./bpm))*(60000./bpm))<30.)))return 0;
     const bool genre=s.preset==Preset::House2026||s.preset==Preset::TechHouseGroove;
     if(s.referenceMode||genre){
         // Reference timing is defined on a 16th-note grid. Confidence gates
@@ -456,10 +490,12 @@ std::vector<int> targets(const std::vector<Hit>& hits,int length,double sr,const
     t.reserve(hits.size());
     const int sep=std::max(1,int(sr*.004));
     for(std::size_t i=0;i<hits.size();++i){
+        int off=int(std::lround(offsetMs(hits[i],i,sr,s)*sr/1000));
+        if(s.manualEdit||off==0){t.push_back(clamp(hits[i].sample+off,0,length-1));continue;}
         int lower=i?std::min(length-1,t.back()+sep):0;
         int upper=i+1<hits.size()?std::max(lower,hits[i+1].sample-sep):length-1;
         upper=clamp(upper,lower,length-1);
-        t.push_back(clamp(hits[i].sample+int(std::lround(offsetMs(hits[i],i,sr,s)*sr/1000)),lower,upper));
+        t.push_back(clamp(hits[i].sample+off,lower,upper));
     }return t;
 }
 namespace {
