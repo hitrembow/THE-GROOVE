@@ -2,13 +2,16 @@
 # Runs only after the user explicitly authorizes Apple's Installer.
 # Verify the installed files; do not modify Gatekeeper or any user data.
 set -euo pipefail
+# Log the exact failing command in Installer’s regular diagnostic log.
+trap 'echo "OFFGRID Audio: validation failed on line $LINENO" >&2' ERR
 target="${3:-/}"
 target="${target%/}"
 for path in 'VST3/The Groove.vst3' 'Components/The Groove.component'; do
   bundle="$target/Library/Audio/Plug-Ins/$path"
   binary="$bundle/Contents/MacOS/The Groove"
-  /usr/bin/test -f "$binary"
-  /usr/bin/file "$binary" | /usr/bin/grep -q 'arm64'
+  [[ -f "$binary" ]]
+  arch_description=$(/usr/bin/file "$binary")
+  [[ "$arch_description" == *arm64* ]]
   /usr/bin/codesign --verify --strict --verbose=2 "$bundle"
   version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$bundle/Contents/Info.plist")
   [ "$version" = "0.6.1" ]

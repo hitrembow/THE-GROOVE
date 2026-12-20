@@ -10,7 +10,10 @@ pkg="$(cat "$out/package-path.txt")"
   echo "Installer payload:"
   pkgutil --payload-files "$pkg"
   echo "Installing on disposable macOS runner..."
-  sudo installer -pkg "$pkg" -target / -verboseR
+  if ! sudo installer -pkg "$pkg" -target / -verboseR; then
+    sudo tail -100 /var/log/install.log || true
+    exit 1
+  fi
   pkgutil --pkg-info audio.offgrid.thegroove.installer
   for path in 'VST3/The Groove.vst3' 'Components/The Groove.component'; do
     bundle="/Library/Audio/Plug-Ins/$path"
