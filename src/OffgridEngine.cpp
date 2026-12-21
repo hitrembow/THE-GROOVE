@@ -329,6 +329,18 @@ static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparat
             int first=std::max(0,e.sample-int(.004*sr));
             double tail=inst==Instrument::Clap||inst==Instrument::Snare?.155:inst==Instrument::Kick?.13:.10;
             int end=std::min(int(n),e.sample+int(sr*tail));
+            // Look at the actual target decay, not a fixed cut length. For
+            // quiet/short clap tails the gate tapers as soon as evidence fades.
+            if(s.protectOthers&&shape(r.stems[k],original)){
+                int block=std::max(1,int(.004*sr));float peak=0;int lastActive=e.sample;
+                std::vector<std::pair<int,float>> levels;
+                for(int q=e.sample;q<end;q+=block){
+                    double en=0;for(auto& c:r.stems[k])for(int j=q;j<std::min(end,q+block);++j)en+=double(c[j])*c[j];
+                    float rms=float(std::sqrt(en/std::max<size_t>(1,block*original.size())));peak=std::max(peak,rms);levels.emplace_back(q,rms);
+                }
+                for(auto& q:levels)if(q.second>peak*.045f)lastActive=q.first;
+                end=std::min(end,std::max(e.sample+int(.016*sr),lastActive+int(.028*sr)));
+            }
             for(auto& q:r.hits[k])if(q.sample>e.sample){end=std::min(end,q.sample);break;}
             if(end<=first)continue;
             active=true;
@@ -343,9 +355,33 @@ static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparat
     std::array<bool,15> ok{};for(size_t k=0;k<15;++k)ok[k]=r.supported[k]&&shape(r.stems[k],original);
     std::vector<float> guard(n,0.f);
     for(size_t k=0;k<15;++k)if(ok[k]&&!selectedForRemoval(s,modelClasses[k]))for(auto& e:r.hits[k]){
-        int radius=int(sr*.025);
-        for(int j=std::max(0,e.sample-radius);j<std::min(int(n),e.sample+radius);++j)
-            guard[j]=std::max(guard[j],float(1.-std::abs(e.sample-j)/std::max(1.,double(radius))));
+        int radius=int(sr*.018),tail=int(sr*(modelClasses[k]==Instrument::Kick?.085:modelClasses[k]==Instrument::Clap||modelClasses[k]==Instrument::Snare?.065:.038));
+        for(int j=std::max(0,e.sample-radius);j<std::min(int(n),e.sample+tail);++j){
+            double w=j<e.sample?1.-double(e.sample-j)/std::max(1,radius):1.-double(j-e.sample)/std::max(1,tail);
+            guard[j]=std::max(guard[j],float(std::clamp(w,0.,1.)));
+        }
+    }
+    // Evidence that residual actually resembles the target: short linked
+    // correlation/energy estimates. Never duck the complete mixture in
+    // protected mode. This makes clap/snare residual cutting conservative
+    // when the tail contains unrelated kick or hat energy.
+    int block=std::max(1,int(sr*.006));
+    std::vector<float> likeness((n+block-1)/block+1,0.f);
+    if(s.protectOthers){
+        for(size_t t=0;t*block<n;++t){
+            size_t lo=t*block,hi=std::min(n,lo+block);
+            double aa=0,bb=0,ab=0;
+            for(size_t c=0;c<original.size();++c)for(size_t j=lo;j<hi;++j){
+                float residual=original[c][j],wanted=0;
+                for(size_t k=0;k<15;++k)if(ok[k]){
+                    auto v=r.stems[k][c][j];residual-=v;
+                    if(selectedForRemoval(s,modelClasses[k])&&s.deepRemove[size_t(modelClasses[k])])wanted+=v;
+                }
+                aa+=double(wanted)*wanted;bb+=double(residual)*residual;ab+=double(wanted)*residual;
+            }
+            double similarity=ab/std::sqrt(aa*bb+1e-20);
+            likeness[t]=float(std::clamp((similarity-.12)/.65,0.,1.));
+        }
     }
     for(size_t j=0;j<n;++j){
         float w=envelope[j]*std::clamp(s.removeAmount,0.f,1.f);if(w<=0)continue;
@@ -355,7 +391,8 @@ static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparat
         }
         // Only attenuate the unassigned residual; other separated stems
         // stay intact. Reduce residual cut around competing protected attacks.
-        w*=1.f-.83f*guard[j];
+        double u=double(j)/block;size_t b=size_t(u);float like=likeness[b]*(1-float(u-b))+likeness[b+1]*float(u-b);
+        w*=(1.f-.98f*guard[j])*like;
         for(size_t c=0;c<result.size();++c){
             float residual=original[c][j];
             for(size_t k=0;k<modelClasses.size();++k)if(ok[k])residual-=r.stems[k][c][j];

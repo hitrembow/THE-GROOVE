@@ -32,6 +32,7 @@ jobs:
           cp scripts/macos/INSTALACION.txt installer-output/VALIDACION.txt release/
           cp training/recognition_metrics_091.json release/METRICAS_RECONOCIMIENTO.json
           cp training/rhythm_metrics_091.json release/METRICAS_RITMO.json
+          cp training/audio_metrics_091.json release/METRICAS_AUDIO_REAL.json
           ( cd release && shasum -a 256 *.pkg > SHA256.txt )
           ditto -c -k --sequesterRsrc release THE_GROOVE_0.9.1_Installer_BETA_macOS.zip
           unzip -t THE_GROOVE_0.9.1_Installer_BETA_macOS.zip

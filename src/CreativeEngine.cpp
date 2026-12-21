@@ -23,14 +23,21 @@ RhythmPattern transferPattern(const Audio& a,double sr,double bpm,Instrument ins
  if(peak>1e-8f)for(auto& q:p.hits)q.gain=std::clamp(q.gain/peak,.06f,1.f);
  return p;
 }
-RhythmPattern generatePattern(Instrument inst,int bars,double density,double complexity,double gr,uint32_t seed,const RhythmPattern& keep){
+RhythmPattern generatePattern(Instrument inst,int bars,double density,double complexity,double gr,uint32_t seed,const RhythmPattern& keep,int style){
  RhythmPattern p;p.beats=std::clamp(bars,1,8)*4;auto k=modelIndex(inst);p.learned=k>=0&&pattern09::sources[k]>=3;
  std::mt19937 rng(seed);std::uniform_real_distribution<double> u(0,1);std::normal_distribution<double> normal(0,1);density=std::clamp(density,0.,1.);complexity=std::clamp(complexity,0.,1.);gr=std::clamp(gr,0.,1.);
  for(auto hit:keep.hits)if(hit.locked&&hit.beat>=0&&hit.beat<p.beats)p.hits.push_back(hit);
  int fam=inst==Instrument::Shaker?0:inst==Instrument::Conga?1:inst==Instrument::Bongo||inst==Instrument::HandDrum?2:-1;
  if(fam>=0){
     p.learned=true;std::array<double,6> weights{};
-    for(int c=0;c<6;++c)weights[c]=rhythm091::weight[fam*6+c];
+    for(int c=0;c<6;++c){
+       int b=(fam*6+c)*16;double density=0,micro=0;for(int j=0;j<16;++j){density+=rhythm091::probability[b+j];micro+=std::abs(rhythm091::offset[b+j])*rhythm091::probability[b+j];}
+       micro/=std::max(1.,density);
+       // Select statistically learned clusters; style biases existing families
+       // toward different rhythmic density/pocket, never generates timbre.
+       double bias=style==1?1.+4.*micro:style==2?1./(.15+micro):style==3?.3+density/10.:1.;
+       weights[c]=rhythm091::weight[fam*6+c]*bias;
+    }
     std::discrete_distribution<int> cluster(weights.begin(),weights.end());
     int cls=cluster(rng);
     for(int bar=0;bar<int(p.beats/4);++bar){

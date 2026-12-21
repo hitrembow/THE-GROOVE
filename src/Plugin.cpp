@@ -230,6 +230,12 @@ public:
                 g.setColour(col.withAlpha(off||(monitor!=I::All&&monitor!=inst)?.25f:1.f));
                 if(off){g.drawEllipse(a-3,cy-5.f,6,10,1.f);g.drawLine(a-4,cy+5.f,a+4,cy-5.f,1.f);}
                 else{g.drawLine(a,float(cy),b,float(cy),1.5f);g.fillRoundedRectangle(b-2.7f,cy-(manualEditor?12.f:5.f),manualEditor?17.f:7.f,manualEditor?24.f:10.f,2);}
+                if(manualEditor&&!off&&separation&&separation->valid){
+                    for(size_t k=0;k<groove::modelClasses.size();++k)if(groove::modelClasses[k]==inst&&separation->supported[k]){
+                        const auto& stem=separation->stems[k];if(stem.empty())break;g.setColour(bg.withAlpha(.8f));
+                        for(int j=0;j<13;++j){int idx=std::min(int(stem[0].size())-1,p+int(j*sr*.004));if(idx<0)continue;float v=0;for(int q=idx;q<std::min(int(stem[0].size()),idx+int(.004*sr));++q)v=std::max(v,std::abs(stem[0][q]));g.drawVerticalLine(int(b)+j,cy-std::min(10.f,1.f+v*15),cy+std::min(10.f,1.f+v*15));}
+                    }
+                }
                 if(sel){g.setColour(ink);g.drawEllipse(b-6,cy-7.f,12,14,1.2f);}
             };
             if(hits)for(size_t i=0;i<hits->size();++i){
@@ -302,7 +308,7 @@ public:
     }
     void mouseUp(const juce::MouseEvent& e)override{if(changed&&!wasExternal&&!e.mods.isPopupMenu()&&e.getDistanceFromDragStart()>2&&(freeMode||manualEditor))changed();dragged=-1;}
     void mouseDoubleClick(const juce::MouseEvent& e)override{int row=e.y>=laneTop()?(e.y-laneTop())/laneHeight():-1;int i=nearest(e.position.x,row);if(i>=0&&lockHit)lockHit(i);}
-    void mouseWheelMove(const juce::MouseEvent&,const juce::MouseWheelDetails& w)override{laneScroll=std::max(0,laneScroll+(w.deltaY<0?1:-1));repaint();}
+    void mouseWheelMove(const juce::MouseEvent&,const juce::MouseWheelDetails& w)override{laneScroll=std::clamp(laneScroll+(w.deltaY<0?1:-1),0,std::max(0,int(laneTypes.size())-5));repaint();}
 
 };
 class PatternView09 final:public juce::Component {
@@ -332,7 +338,7 @@ public:
         g.setColour(muted);g.drawText(juce::String(int(pattern->hits.size()))+" events | "+juce::String(pattern->beats,1)+" beats",14,bottom+13,getWidth()-28,22,juce::Justification::centredLeft);
     }
     void mouseDown(const juce::MouseEvent& e)override{if(!pattern)return;selected=nearest(e.position.x);if(e.mods.isShiftDown()){if(before)before();pattern->hits.push_back({beatAt(e.position.x),.75f,false,-1});selected=-1;if(changed)changed();}else if(e.mods.isPopupMenu()&&selected>=0&&!pattern->hits[size_t(selected)].locked){if(before)before();pattern->hits.erase(pattern->hits.begin()+selected);selected=-1;if(changed)changed();}else if(selected>=0&&before)before();repaint();}
-    void mouseDrag(const juce::MouseEvent& e)override{if(!pattern||selected<0||selected>=int(pattern->hits.size()))return;auto& h=pattern->hits[size_t(selected)];if(h.locked)return;if(e.mods.isAltDown())h.gain=std::clamp(float(getHeight()-42-e.position.y)/std::max(1,getHeight()-42-std::max(160,getHeight()*2/3)),.05f,1.f);else h.beat=snap?std::min(pattern->beats-.001,std::round(beatAt(e.position.x)*4)/4):beatAt(e.position.x);repaint();}
+    void mouseDrag(const juce::MouseEvent& e)override{if(!pattern||selected<0||selected>=int(pattern->hits.size()))return;auto& h=pattern->hits[size_t(selected)];if(h.locked)return;if(e.mods.isAltDown()||e.y>=getHeight()*2/3)h.gain=std::clamp(float(getHeight()-42-e.position.y)/std::max(1,getHeight()-42-std::max(160,getHeight()*2/3)),.05f,1.f);else h.beat=snap?std::min(pattern->beats-.001,std::round(beatAt(e.position.x)*4)/4):beatAt(e.position.x);repaint();}
     void mouseUp(const juce::MouseEvent&)override{if(pattern&&selected>=0){std::stable_sort(pattern->hits.begin(),pattern->hits.end(),[](auto&a,auto&b){return a.beat<b.beat;});selected=-1;if(changed)changed();}}
     void mouseDoubleClick(const juce::MouseEvent& e)override{if(!pattern)return;int n=nearest(e.position.x);if(n>=0){if(before)before();pattern->hits[size_t(n)].locked=!pattern->hits[size_t(n)].locked;if(changed)changed();repaint();}}
 };
@@ -376,7 +382,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     };
     std::array<TabState,3> tabs;
 
-    juce::ComboBox patternMode,patternClass,patternBars;
+    juce::ComboBox patternMode,patternClass,patternBars,patternStyle;juce::TextButton sourceAudition{"PLAY SOURCE"};juce::Rectangle<int> removalPreviewArea;
     juce::Slider density,complexity,grooveAmount,removeAmount,mixerGain,glue;
     juce::ToggleButton protect{"PROTECT OTHERS"},delta{"DELTA LISTEN"};
     juce::Label creativeInfo,glueInfo,glueLabel,levelLabel,removeLabel; PatternView09 patternView;
@@ -567,7 +573,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         creativeTab=activeTab==2;bool re=activeTab==1,gr=activeTab==0;
         grooveTab.setToggleState(gr,juce::dontSendNotification);reTab.setToggleState(re,juce::dontSendNotification);generateTab.setToggleState(creativeTab,juce::dontSendNotification);
         wave.setVisible(!creativeTab);wave.manualEditor=re;patternView.setVisible(creativeTab);
-        for(auto* c:std::array<juce::Component*,6>{&patternClass,&patternBars,&density,&complexity,&grooveAmount,&buildPattern})c->setVisible(creativeTab);
+        for(auto* c:std::array<juce::Component*,8>{&patternClass,&patternBars,&density,&complexity,&grooveAmount,&buildPattern,&patternStyle,&sourceAudition})c->setVisible(creativeTab);
         patternMode.setVisible(false);loadShots.setVisible(false);undoPattern.setVisible(!gr);redoPattern.setVisible(!gr);
         creativeInfo.setVisible(creativeTab);for(auto* c:std::array<juce::Component*,8>{&protect,&delta,&extractBtn,&mixerGain,&removeAmount,&levelLabel,&removeLabel,&deepBtn})c->setVisible(gr);
         muteBtn.setVisible(false);precisionBtn.setVisible(gr);
@@ -605,7 +611,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             inst=p[6]>p[7]?I::Conga:I::Bongo;
         }
         if(patternActive)pushPattern();
-        rhythm=groove::generatePattern(inst,patternBars.getSelectedId(),density.getValue()/100.,complexity.getValue()/100.,grooveAmount.getValue()/100.,++patternSeed);
+        rhythm=groove::generatePattern(inst,patternBars.getSelectedId(),density.getValue()/100.,complexity.getValue()/100.,grooveAmount.getValue()/100.,++patternSeed,{},std::max(0,patternStyle.getSelectedId()-1));
         shots={source};patternActive=true;manualPattern=false;manualInstrument=inst;patternView.pattern=&rhythm;zoomControl.setValue(1,juce::sendNotificationSync);panControl.setValue(0,juce::sendNotificationSync);
         creativeInfo.setText(laneName(inst)+" | "+juce::String(int(rhythm.hits.size()))+" hits | learned pattern",juce::dontSendNotification);refresh();
     }
@@ -900,7 +906,7 @@ public:
         addAndMakeVisible(creativeInfo);creativeInfo.setColour(juce::Label::textColourId,muted);creativeInfo.setText("Select Manual, Transfer or Generate",juce::dontSendNotification);
         combo(patternMode,{"Manual","Pattern Transfer","Generate"},1,"RE-GROOVE MODE");
         addAndMakeVisible(patternClass);patternClass.addItem("Conga / Bongo",int(I::Bongo)+1);patternClass.addItem("Shaker",int(I::Shaker)+1);patternClass.setSelectedId(int(I::Bongo)+1,juce::dontSendNotification);setupLabel(patternClass,"INSTRUMENT");
-        combo(patternBars,{"1 bar","2 bars","3 bars","4 bars"},1,"LENGTH");patternMode.onChange=[this]{creativeInfo.setText("Build pattern to apply new mode",juce::dontSendNotification);};
+        combo(patternBars,{"1 bar","2 bars","3 bars","4 bars","5 bars","6 bars","7 bars","8 bars"},2,"LENGTH");combo(patternStyle,{"Learned","Latin Pocket","Tight House","Rolling Tech"},1,"STYLE");addAndMakeVisible(sourceAudition);sourceAudition.onClick=[this]{if(!source.empty()){proc.setAudio(source,sr);proc.play();}};patternMode.onChange=[this]{creativeInfo.setText("Build pattern to apply new mode",juce::dontSendNotification);};
         for(auto* c:{&density,&complexity,&grooveAmount,&removeAmount,&mixerGain,&glue}){addAndMakeVisible(*c);c->setSliderStyle(juce::Slider::LinearHorizontal);c->setTextBoxStyle(juce::Slider::TextBoxLeft,false,43,20);c->setRange(0,100,1);c->setTextValueSuffix("%");}
         density.setValue(55,juce::dontSendNotification);complexity.setValue(45,juce::dontSendNotification);grooveAmount.setValue(75,juce::dontSendNotification);removeAmount.setValue(100,juce::dontSendNotification);mixerGain.setValue(100,juce::dontSendNotification);glue.setValue(0,juce::dontSendNotification);
         setupLabel(density,"DENSITY");setupLabel(complexity,"COMPLEXITY");setupLabel(grooveAmount,"GROOVE AMOUNT");
@@ -949,7 +955,7 @@ public:
         bpm.onDragEnd=[this]{if(activeTab==2){refresh();return;}analyseDedicated();if(isolationActive)refresh();else analyse();};
         for(auto* slider:{&swing,&intensity,&human})slider->onValueChange=[this]{refresh();};
         sense.onDragEnd=[this]{analyse();};sense.onValueChange=[this]{if(!sense.isMouseButtonDown())analyse();};
-        kick.onClick=[this]{refresh();};play.onClick=[this]{proc.play();};stop.onClick=[this]{proc.stop();};
+        kick.onClick=[this]{refresh();};play.onClick=[this]{refresh();proc.play();};stop.onClick=[this]{proc.stop();};
         reset.onClick=[this]{if(activeTab!=0){patternActive=false;patternView.pattern=nullptr;rhythm={};shots.clear();undoHistory.clear();redoHistory.clear();}restoreGroups();for(auto* list:{&hits,&alternateHits}){list->erase(std::remove_if(list->begin(),list->end(),[](const auto& h){return h.duplicate;}),list->end());}for(auto* list:{&hits,&alternateHits})for(auto& h:*list){h.manualMs=0;h.locked=false;h.manualUnlock=false;h.deleted=false;h.gain=1;}wave.selected=-1;swing.setValue(50,juce::dontSendNotification);intensity.setValue(0,juce::dontSendNotification);human.setValue(0,juce::dontSendNotification);resetTimingState();refresh();};
         original.setClickingTogglesState(true);original.onClick=[this]{sourcePreview=original.getToggleState();refresh();};
         load.onClick=[this]{
@@ -1014,6 +1020,13 @@ public:
                 g.setColour(muted);g.drawFittedText(settings.freeMode?"FREE — drag the waveform markers":"Load a reference with a clear rhythm",view,juce::Justification::centred,1);
             }
         }
+        if(activeTab==0&&!removalPreviewArea.isEmpty()){
+            auto box=removalPreviewArea.toFloat();g.setColour(juce::Colour(0xff17201e));g.fillRoundedRectangle(box,4);
+            auto inst=I(std::max(0,applyTo.getSelectedId()-1));bool deep=settings.deepRemove[size_t(inst)];
+            g.setColour(muted);g.setFont(10.f);g.drawText("Removal envelope",removalPreviewArea.withWidth(104),juce::Justification::centredLeft);
+            float l=box.getX()+112,rr=box.getRight()-5,top=box.getY()+5,bot=box.getBottom()-5;
+            if(rr>l){juce::Path path;path.startNewSubPath(l,top);float zero=top+(bot-top)*float(removeAmount.getValue()/100.)*(deep?1.f:.50f);float width=(rr-l)/3.f;for(int i=0;i<3;++i){float x=l+i*width;path.lineTo(x+width*.2f,top);path.quadraticTo(x+width*.24f,top,x+width*.29f,zero);path.lineTo(x+width*.48f,zero);path.quadraticTo(x+width*.58f,zero,x+width*.78f,top);path.lineTo(x+width,top);}g.setColour(lime);g.strokePath(path,juce::PathStrokeType(1.6f));}
+        }
         if(!outputArea.isEmpty()){
             g.setColour(juce::Colour(0xff202b28));g.fillRoundedRectangle(outputArea.toFloat(),7);
             auto box=outputArea.reduced(9);g.setColour(lime);g.setFont(12.f);
@@ -1042,6 +1055,7 @@ public:
         auto main=r.removeFromTop(std::max(180,r.getHeight()-controls-95));wave.setBounds(main);patternView.setBounds(main);
         auto status=r.removeFromTop(23);restoreAll.setBounds(status.removeFromRight(110).reduced(2,1));markerInfo.setBounds(status.removeFromRight(std::min(300,status.getWidth()/3)));info.setBounds(status);
         r.removeFromTop(5);
+        removalPreviewArea={};
         if(activeTab==0){
             auto top=r.removeFromTop(150);auto left=top.removeFromLeft(top.getWidth()*52/100).reduced(2,0);auto right=top.reduced(6,0);
             auto co=left.removeFromTop(19);juce::ignoreUnused(co);auto combos=left.removeFromTop(30);int w=combos.getWidth()/5;
@@ -1051,17 +1065,17 @@ public:
             left.removeFromTop(8);auto flags=left.removeFromTop(27);kick.setBounds(flags.removeFromLeft(140));removeKick.setBounds(flags.removeFromLeft(112));removeClap.setBounds(flags.removeFromLeft(112));
             auto buttons=right.removeFromTop(28);extractBtn.setBounds(buttons.removeFromRight(117).reduced(2,0));precisionBtn.setBounds(buttons.removeFromLeft(105).reduced(2,0));deepBtn.setBounds(buttons.removeFromLeft(115).reduced(2,0));
             right.removeFromTop(16);auto sliders2=right.removeFromTop(30);levelLabel.setBounds(sliders2.removeFromLeft(45));mixerGain.setBounds(sliders2.removeFromLeft(sliders2.getWidth()/2));removeLabel.setBounds(sliders2.removeFromLeft(60));removeAmount.setBounds(sliders2);
-            right.removeFromTop(10);auto toggles=right.removeFromTop(30);protect.setBounds(toggles.removeFromLeft(155));delta.setBounds(toggles.removeFromLeft(110));
+            right.removeFromTop(10);auto toggles=right.removeFromTop(30);protect.setBounds(toggles.removeFromLeft(155));delta.setBounds(toggles.removeFromLeft(110));removalPreviewArea=right.removeFromTop(34).reduced(3);
             auto gg=r.removeFromTop(30);glueLabel.setBounds(gg.removeFromLeft(85));glue.setBounds(gg.removeFromLeft(170));glueInfo.setBounds(gg.removeFromLeft(210));loopPreview.setBounds(gg.removeFromLeft(145));
         }else if(activeTab==1){
             auto row=r.removeFromTop(31);loadRef.setBounds(row.removeFromLeft(160));refBpm.setBounds(row.removeFromRight(120));transferBtn.setBounds(row.removeFromRight(160));refInfo.setBounds(row);
             r.removeFromTop(23);auto opts=r.removeFromTop(31);applyTo.setBounds(opts.removeFromLeft(160).reduced(4,0));bpm.setBounds(opts.removeFromLeft(130).reduced(4,0));grid.setBounds(opts.removeFromLeft(100).reduced(4,0));hitGain.setBounds(opts.removeFromLeft(160).reduced(4,0));selectedInfo.setBounds(opts);
             r.removeFromTop(8);auto edits=r.removeFromTop(28);kick.setBounds(edits.removeFromLeft(150));undoPattern.setBounds(edits.removeFromLeft(65));redoPattern.setBounds(edits.removeFromLeft(65));duplicateBtn.setBounds(edits.removeFromLeft(115));deleteBtn.setBounds(edits.removeFromLeft(100));resetHitBtn.setBounds(edits.removeFromLeft(100));loopPreview.setBounds(edits.removeFromLeft(145));
         }else{
-            r.removeFromTop(19);auto row=r.removeFromTop(31);int w=row.getWidth()/7;
-            for(auto* c:{&patternClass,&patternBars})c->setBounds(row.removeFromLeft(w).reduced(4,0));
+            r.removeFromTop(19);auto row=r.removeFromTop(31);int w=row.getWidth()/8;
+            for(auto* c:{&patternClass,&patternStyle,&patternBars})c->setBounds(row.removeFromLeft(w).reduced(4,0));
             for(auto* c:{&bpm,&density,&complexity,&grooveAmount})c->setBounds(row.removeFromLeft(w).reduced(4,0));buildPattern.setBounds(row.reduced(3,0));
-            r.removeFromTop(8);auto edits=r.removeFromTop(30);undoPattern.setBounds(edits.removeFromLeft(70));redoPattern.setBounds(edits.removeFromLeft(70));loopPreview.setBounds(edits.removeFromLeft(145));creativeInfo.setBounds(edits);
+            r.removeFromTop(8);auto edits=r.removeFromTop(30);undoPattern.setBounds(edits.removeFromLeft(70));redoPattern.setBounds(edits.removeFromLeft(70));loopPreview.setBounds(edits.removeFromLeft(145));sourceAudition.setBounds(edits.removeFromLeft(120));creativeInfo.setBounds(edits);
         }
         outputArea=getLocalBounds().reduced(18).removeFromBottom(58);auto out=outputArea.reduced(7);drag.setBounds(out.removeFromRight(135));out.removeFromRight(5);save.setBounds(out.removeFromRight(105));
         out.removeFromLeft(115);previewWaveArea=out.removeFromLeft(std::max(100,out.getWidth()*55/100)).reduced(3,2);outputInfo.setBounds(out);
