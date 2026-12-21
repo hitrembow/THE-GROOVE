@@ -1,4 +1,4 @@
-THE GROOVE 0.9.1 — OFFGRID AUDIO — BETA NO NOTARIZADA
+THE GROOVE 0.9.2 — OFFGRID AUDIO — BETA NO NOTARIZADA
 Para Mac Apple Silicon (M1/M2/M3/M4), macOS 12 o posterior.
 
 IMPORTANTE: esta beta tiene binarios con firma ad hoc, pero el instalador no
@@ -12,7 +12,7 @@ no fuerces la instalación: necesitamos la versión oficialmente notarizada.
    ~/Library/Audio/Plug-Ins/VST3/ y ~/Library/Audio/Plug-Ins/Components/.
    Si existe, haz una copia fuera de las carpetas de plugins antes de instalar;
    las copias duplicadas pueden confundir al escáner del DAW.
-3. Abre The_Groove_0.9.1_macOS_arm64_BETA.pkg si macOS permite abrirlo.
+3. Abre The_Groove_0.9.2_macOS_arm64_BETA.pkg si macOS permite abrirlo.
    Sigue el asistente de Installer. Requiere autorización de administrador.
    Instala VST3 y Audio Unit en /Library/Audio/Plug-Ins/ (todos los usuarios).
    El instalador comprueba firma de código, arquitectura y versión al terminar.

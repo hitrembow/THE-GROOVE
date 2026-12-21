@@ -3,6 +3,7 @@
 #include "RealDrum09.h"
 #include "RealMask08.h"
 #include "Recognition091.h"
+#include "Recognition092.h"
 #include <cmath>
 #include <algorithm>
 #include <complex>
@@ -107,9 +108,11 @@ RecFeatures recognitionFeatures(const Event& x){
     for(int t=0;t<28;++t)out[200+t]=float(std::log10(std::max(env[t]/(peak+1e-12),1e-7)));
     return out;
 }
+#include "Recognition092Frontend.h"
 }
 float recognitionThreshold(Instrument inst){
     namespace m=real08::family;
+    for(size_t k=0;k<12;++k)if(modelClasses[k]==inst)return .56f;
     size_t i=0;
     for(size_t k=2;k<modelClasses.size();++k)if(modelClasses[k]==inst){i=k-2;break;}
     return std::max(.58f,m::threshold[i]);
@@ -118,6 +121,7 @@ Presence recogniseAt(const Audio& a,double sr,int onset,int nextOnset){
     if(!valid(a,sr)||onset<0||onset>=int(a[0].size()))return {};
     int end=nextOnset>onset?std::min(nextOnset,int(a[0].size())):std::min(int(a[0].size()),onset+int(.27*sr));
     auto x=eventWave(a,sr,onset,end);
+    if(std::none_of(x.begin(),x.end(),[](float v){return std::isfinite(v)&&std::abs(v)>1.e-7f;}))return {};
     auto v=recognitionFeatures(x);
     namespace m=real08::family;namespace u=real08::subtype;namespace q=real08::kick_specialist;
     auto family=logits<m::D,m::K,m::J,m::C>(v,m::mean,m::scale,m::w1,m::b1,m::w2,m::b2,m::w3,m::b3);
@@ -142,7 +146,10 @@ Presence recogniseAt(const Audio& a,double sr,int onset,int nextOnset){
     namespace t=candidate091;
     auto improved=logits<t::D,t::K,t::J,t::C>(v,t::mean,t::scale,t::w1,t::b1,t::w2,t::b2,t::w3,t::b3);
     for(size_t k=0;k<p.size();++k)if(t::blend[k]>0)p[k]=(1.f-t::blend[k])*p[k]+t::blend[k]*sigmoid(improved[k]);
-    return p;
+    // 0.9.2: calibrated multi-resolution specialist, only enabled for classes
+    // whose source-held-out validation supports it. Keep prior detector as fallback.
+    const int longerEnd=nextOnset>onset?std::min(nextOnset,int(a[0].size())):std::min(int(a[0].size()),onset+int(.48*sr));
+    return blend092(features092(waveform092(a,sr,onset,longerEnd)),p);
 }
 NeuralSeparation separateExperimental(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity){
     NeuralSeparation r;

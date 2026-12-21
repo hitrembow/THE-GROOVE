@@ -1,7 +1,15 @@
-# The Groove — OFFGRID Audio 0.9.1 development beta
-Native sample editor for macOS Apple Silicon (VST3 and AU). Independent GROOVE, RE-GROOVE and GENERATE workspaces. Audio analysis and rhythm statistics use authorized real recordings. No private WAV sources are in the repository.
+# The Groove — OFFGRID Audio 0.9.2 recognition research beta
 
-## 0.9.1
+Development build; interface and creative functions unchanged from 0.9.1.
+Two native multi-resolution classifiers combine stereo covariance, spectral bands,
+short and long attack/tail profiles with legacy confidence. Validation-only class
+calibration; 8-bit numeric weights, no original sample assets. Exploratory
+continuous-window and texture models were evaluated but not shipped. All metrics
+are weak-label real-recording benchmarks, not certified instrument accuracy.
+See `training/recognition_metrics_092.json` for the common-test comparison and
+`training/audio_metrics_092.json` for real mix regression.
+
+## Features carried forward from 0.9.1
 - Recurring rhythm families (conga, bongo, shaker) using aggregate onset, relative energy and timing statistics; generation uses only the loaded one-shot.
 - Recognition ensemble selected using a source-recording validation split; see training/recognition_metrics_091.json. These tests are controlled mixtures with known real sources, not a fully independent commercial-loop benchmark.
 - Structural grid lock, event-based region editing with linked stereo fades, exact bypass, precision and deep residual attenuation. Deep removal is not guaranteed to isolate fully overlapping instruments. Existing spectral mask retained; source separation remains beta.

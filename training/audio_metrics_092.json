@@ -1,0 +1,86 @@
+{
+  "cases": [
+    {
+      "instrument": "Clap",
+      "supported": 1,
+      "estimated_events": 4,
+      "precision_error_db": -21.4145,
+      "deep_error_db": -21.4609,
+      "input_stereo_correlation": 1.0,
+      "output_stereo_correlation": 1.0
+    },
+    {
+      "instrument": "Snare",
+      "supported": 1,
+      "estimated_events": 4,
+      "precision_error_db": -4.47179,
+      "deep_error_db": -4.03779,
+      "input_stereo_correlation": 1.0,
+      "output_stereo_correlation": 1.0
+    },
+    {
+      "instrument": "Conga",
+      "supported": 1,
+      "estimated_events": 27,
+      "precision_error_db": -11.2434,
+      "deep_error_db": -12.8467,
+      "input_stereo_correlation": 0.982373,
+      "output_stereo_correlation": 0.998524
+    },
+    {
+      "instrument": "Conga",
+      "supported": 1,
+      "estimated_events": 27,
+      "precision_error_db": -11.9302,
+      "deep_error_db": -13.2577,
+      "input_stereo_correlation": 0.983238,
+      "output_stereo_correlation": 0.998775
+    },
+    {
+      "instrument": "Bongo",
+      "supported": 1,
+      "estimated_events": 9,
+      "precision_error_db": -5.59699,
+      "deep_error_db": -6.22625,
+      "input_stereo_correlation": 0.988866,
+      "output_stereo_correlation": 0.996271
+    },
+    {
+      "instrument": "Bongo",
+      "supported": 1,
+      "estimated_events": 12,
+      "precision_error_db": -5.61281,
+      "deep_error_db": -6.31044,
+      "input_stereo_correlation": 0.98572,
+      "output_stereo_correlation": 0.996491
+    },
+    {
+      "instrument": "Shaker",
+      "supported": 1,
+      "estimated_events": 24,
+      "precision_error_db": -8.4524,
+      "deep_error_db": -11.2212,
+      "input_stereo_correlation": 0.801496,
+      "output_stereo_correlation": 0.982243
+    },
+    {
+      "instrument": "Shaker",
+      "supported": 1,
+      "estimated_events": 26,
+      "precision_error_db": -4.3559,
+      "deep_error_db": -5.00135,
+      "input_stereo_correlation": 0.795754,
+      "output_stereo_correlation": 0.924513
+    },
+    {
+      "instrument": "Kick",
+      "supported": 1,
+      "estimated_events": 4,
+      "precision_error_db": -17.8655,
+      "deep_error_db": -25.9224,
+      "input_stereo_correlation": 1.0,
+      "output_stereo_correlation": 1.0
+    }
+  ],
+  "notes": "Real loop/one-shot combinations; error dB relative to target energy, lower better. Baseline no removal 0 dB. Deep is opt-in. Not blinded subjective audio quality or independent corpus validation. All cases passed exact null, structural lock, finite output, exact length and clipping guard."
+}

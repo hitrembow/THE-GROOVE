@@ -1,0 +1,17 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include "OffgridEngine.h"
+#include <cassert>
+#include <cmath>
+#include <iostream>
+using namespace groove;
+int main(){
+    // Silence and invalid buffers only. No fabricated percussion/audio fixtures.
+    Audio silent(2,std::vector<float>(48000,0.f));
+    for(int onset:{0,1000,47999}){auto p=recogniseAt(silent,48000,onset);for(float q:p)assert(std::isfinite(q)&&q==0.f);}
+    auto invalid=recogniseAt({},44100,0);for(float q:invalid)assert(q==0.f);
+    // Old classes without enough independent recordings remain callable and bounded.
+    for(auto inst:modelClasses)assert(recognitionThreshold(inst)>=0&&recognitionThreshold(inst)<=1);
+    std::cout<<"PASS recognition rejects silence and invalid buffers; thresholds finite\n";
+}

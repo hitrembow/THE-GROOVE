@@ -142,7 +142,7 @@ void classifyInstruments(const Audio& a,double sr,std::vector<Hit>& hits,bool al
         if(first<env.size()&&peak>1e-8){
             int onset=std::max(0,int(first)*step-int(sr*.0009));
             auto p=recogniseAt(a,sr,onset,n);if(!allowKick)p[9]=0;
-            auto best=std::max_element(p.begin()+2,p.end());size_t k=size_t(best-p.begin());
+            auto best=std::max_element(p.begin(),p.end());size_t k=size_t(best-p.begin());
             // Smooth the envelope for reattack detection: a kick's waveform
             // crosses zero repeatedly but those cycles are not attacks.
             std::vector<double> smoothEnv(env.size());
@@ -171,20 +171,24 @@ void classifyInstruments(const Audio& a,double sr,std::vector<Hit>& hits,bool al
         auto p=recogniseAt(a,sr,onset,(i==0&&firstAttack>=0)?n:next);
         if(firstAttack<0&&next-onset<.075*sr){
             auto context=recogniseAt(a,sr,onset,std::min(n,onset+int(.15*sr)));
-            auto b=std::max_element(p.begin()+2,p.end()),c=std::max_element(context.begin()+2,context.end());
+            auto b=std::max_element(p.begin(),p.end()),c=std::max_element(context.begin(),context.end());
             size_t k=size_t(c-context.begin());
             if(b-p.begin()==c-context.begin()||(*b<.67f&&*c>.78f&&p[k]>.30f))
                 for(size_t j=0;j<p.size();++j)p[j]=.60f*p[j]+.40f*context[j];
         }
         if(!allowKick)p[9]=0;
         h.classPresence=p;
-        auto best=std::max_element(p.begin()+2,p.end());
+        auto best=std::max_element(p.begin(),p.end());
         auto index=size_t(best-p.begin());
         h.instrument=Instrument::Unknown;h.instrumentConfidence=*best;
         if(*best>=recognitionThreshold(modelClasses[index]))h.instrument=modelClasses[index];
         // Subtype estimates are weak on unfamiliar hats. Only allow a label
         // when temporal/acoustic evidence agrees, otherwise keep the umbrella.
-        if(h.instrument==Instrument::HiHat){
+        const bool uncertainHatSubtype=std::min(p[0],p[1])>=.55f&&std::abs(p[0]-p[1])<.13f;
+        if((h.instrument==Instrument::OpenHat||h.instrument==Instrument::ClosedHat)&&uncertainHatSubtype){
+            h.instrument=Instrument::HiHat;h.instrumentConfidence=std::max(p[0],p[1]);
+        }
+        if(h.instrument==Instrument::HiHat&&!uncertainHatSubtype){
             if(p[0]>.62f&&p[0]>.80f*p[2]){h.instrument=Instrument::OpenHat;h.instrumentConfidence=p[0];}
             else if(p[1]>.62f&&p[1]>.80f*p[2]){h.instrument=Instrument::ClosedHat;h.instrumentConfidence=p[1];}
         }
