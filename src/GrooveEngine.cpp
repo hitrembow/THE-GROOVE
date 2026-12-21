@@ -31,7 +31,8 @@ const char* instrumentName(Instrument v){
     switch(v){
         case Instrument::All:return "All instruments";
         case Instrument::Kick:return "Kick";
-        case Instrument::Clap:return "Clap";
+        case Instrument::Clap:return "Clap / Snare";
+        case Instrument::ClapGhost:return "Clap / Snare ghost";
         case Instrument::Snare:return "Snare";
         case Instrument::Tom:return "Tom";
         case Instrument::Crash:return "Crash";
@@ -54,6 +55,7 @@ const char* instrumentShort(Instrument v){
     switch(v){
         case Instrument::Kick:return "KICK";
         case Instrument::Clap:return "CLAP";
+        case Instrument::ClapGhost:return "GHOST";
         case Instrument::Snare:return "SNARE";
         case Instrument::Tom:return "TOM";
         case Instrument::Crash:return "CRASH";
@@ -74,6 +76,7 @@ const char* instrumentShort(Instrument v){
 }
 bool instrumentMatches(Instrument filter,Instrument actual){
     if(filter==Instrument::All||filter==actual)return true;
+    if(filter==Instrument::HiHat&&(actual==Instrument::OpenHat||actual==Instrument::ClosedHat))return true;
     if(filter==Instrument::HandDrum&&(actual==Instrument::Conga||actual==Instrument::Bongo))return true;
     if(filter==Instrument::TopPerc&&(actual==Instrument::HiHat||actual==Instrument::OpenHat||actual==Instrument::ClosedHat||actual==Instrument::Shaker||actual==Instrument::Crash))return true;
     return false;
@@ -410,7 +413,7 @@ GrooveMap genreGroove(Preset preset){
 bool structuralHit(const Hit& h,double sr,double bpm){
     if(sr<=0||bpm<=0)return false;
     if(h.manualUnlock)return false;
-    if(h.gridProtected||h.instrument==Instrument::Kick||h.instrument==Instrument::OpenHat)return true;
+    if(h.intrinsicGridLock||h.gridProtected||h.instrument==Instrument::Kick||h.instrument==Instrument::OpenHat)return true;
     const double beat=sr*60/bpm, pos=h.sample/beat;
     const double q=std::round(pos), half=std::round(pos*2)/2.;
     if(h.instrument==Instrument::Clap||h.instrument==Instrument::Snare)

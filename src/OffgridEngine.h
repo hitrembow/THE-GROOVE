@@ -18,14 +18,25 @@ std::vector<float> handDrumFrameScores097(const Audio&,double sr);
 std::vector<Hit> detectHandDrum097(const Audio&,double sr);
 struct KickEvidence098 { bool valid=false,allow=false; float maxScore=0; std::vector<int> samples; };
 KickEvidence098 analyseKickPresence098(const Audio&,double sr);
+KickEvidence098 analyseKickPresence099(const Audio&,double sr);
 struct NeuralSeparation {
     std::array<Audio,15> stems;
     std::array<std::vector<Hit>,15> hits;
     std::array<bool,15> supported{};
     std::array<float,15> energyRatio{};
     bool valid=false;
+    bool grouped=false;
 };
-NeuralSeparation separateExperimental(const Audio&,double sr,const std::function<bool(float)>& progress={},bool allowKick=true,double sensitivity=52);
+// Presentation classes are independent of acoustic model output indices.
+inline constexpr std::array<Instrument,7> editingClasses{Instrument::Kick,Instrument::HiHat,Instrument::Shaker,Instrument::Clap,Instrument::ClapGhost,Instrument::HandDrum,Instrument::Tom};
+inline Instrument stemInstrument(const NeuralSeparation& r,size_t k){
+    if(r.grouped&&k==5)return Instrument::ClapGhost;
+    if(r.grouped&&k==6)return Instrument::HandDrum;
+    return modelClasses[k];
+}
+NeuralSeparation groupVisibleStems(const Audio&,double sr,double bpm,NeuralSeparation);
+
+NeuralSeparation separateExperimental(const Audio&,double sr,const std::function<bool(float)>& progress={},bool allowKick=true,double sensitivity=52,bool familyCandidate=false);
 // Research adapter. Keeps non-hand stems byte-for-byte unchanged, combines
 // supported conga/bongo masks, and supplements the shared hit timeline.
 NeuralSeparation groupHandDrumStems096(const Audio&,double sr,NeuralSeparation);

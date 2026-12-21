@@ -10,6 +10,7 @@
 #include "HandDrum096.h"
 #include "HandDrum097.h"
 #include "Kick098.h"
+#include "Family099.h"
 #include <cmath>
 #include <algorithm>
 #include <complex>
@@ -72,6 +73,45 @@ Mask predict(const std::vector<Features>& f,int t){
     Mask r{};
     for(int i=0;i<B;++i){auto begin=v.begin()+i*C;float mx=*std::max_element(begin,begin+C),sum=0;for(int k=0;k<C;++k)sum+=(r[i][k]=std::exp(begin[k]-mx));for(auto& f:r[i])f/=sum;}
     return r;
+}
+// A separate grouped mask head. Partial top-loop supervision only concerns
+// kick/no-kick; no estimated labels for unknown top constituents.
+using FamilyMask=std::array<std::array<float,7>,B>;
+FamilyMask predictFamily099(const std::vector<Features>& f,int t){
+    namespace m=family099;
+    constexpr int ctx[5]={-4,-1,0,1,4};
+    std::array<float,m::D> x{};float maxe=1.e-12f;
+    for(int k=0;k<5;++k)maxe=std::max(maxe,f[size_t(std::clamp(t+ctx[k],0,int(f.size())-1))][B]);
+    for(int k=0;k<5;++k){const auto& a=f[size_t(std::clamp(t+ctx[k],0,int(f.size())-1))];
+        std::copy(a.begin(),a.begin()+B,x.begin()+k*(B+1));
+        x[k*(B+1)+B]=std::log(std::max(a[B]/maxe,1.e-7f));
+    }
+    std::array<float,m::K> h{};std::array<float,m::J> z{};std::array<float,m::O> v{};
+    std::copy(m::b1,m::b1+m::K,h.begin());std::copy(m::b2,m::b2+m::J,z.begin());std::copy(m::b3,m::b3+m::O,v.begin());
+    for(int i=0;i<m::D;++i){float q=(x[i]-m::mean[i])/m::scale[i]*m::w1scale[0];for(int j=0;j<m::K;++j)h[j]+=q*m::w1[i*m::K+j];}
+    for(int i=0;i<m::K;++i){float q=std::max(0.f,h[i])*m::w2scale[0];for(int j=0;j<m::J;++j)z[j]+=q*m::w2[i*m::J+j];}
+    for(int i=0;i<m::J;++i){float q=std::max(0.f,z[i])*m::w3scale[0];for(int j=0;j<m::O;++j)v[j]+=q*m::w3[i*m::O+j];}
+    FamilyMask r{};for(int b=0;b<B;++b){auto q=v.begin()+b*7;float mx=*std::max_element(q,q+7),sum=0;for(int k=0;k<7;++k)sum+=(r[b][k]=std::exp(q[k]-mx));for(auto& x:r[b])x/=sum;}return r;
+}
+Mask hybridFamily099(const std::vector<Features>& f,int t){
+    auto old=predict(f,t);auto fam=predictFamily099(f,t);Mask result{};
+    // Keep fine-grained legacy hats/kick. Replace only grouped target evidence
+    // using the candidate; preserve unassigned energy conservatively.
+    for(int b=0;b<B;++b){
+        auto& q=old[b];auto& r=result[b];auto& m=fam[b];
+        auto best=std::max_element(q.begin(),q.end());
+        if(*best>.78f){float boost=.30f*(*best-.78f)/.22f;for(auto& x:q)x*=1-boost;*best+=boost;}
+        r[0]=q[0];r[1]=q[1];r[2]=q[2];
+        r[9]=q[9];
+        r[3]=.35f*q[3]+.65f*m[2];
+        r[4]=.2f*(q[4]+q[5])+.8f*m[3];
+        r[6]=.15f*(q[6]+q[7])+.85f*m[4];
+        r[10]=.25f*q[10]+.75f*m[5];
+        float reserved=r[0]+r[1]+r[2]+r[9];float other=r[3]+r[4]+r[6]+r[10];
+        float budget=std::max(0.f,1.f-reserved);
+        if(other>budget&&other>0)for(int k:{3,4,6,10})r[k]*=budget/other;
+    }
+    return result;
 }
 constexpr int R=1024,RB=22,RL=11907;
 constexpr std::array<int,8> starts{0,353,1058,1940,3263,5027,7673,10319};
@@ -202,7 +242,23 @@ std::vector<Hit> detectHandDrum097(const Audio& a,double sr){
 // or source separator. When denied by the caller all existing kick routes
 // must use allowKick=false, including the dedicated-grid fallback.
 KickEvidence098 analyseKickPresence098(const Audio& a,double sr){return evidence098(a,sr);}
-NeuralSeparation separateExperimental(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity){
+KickEvidence098 analyseKickPresence099(const Audio& a,double sr){
+    KickEvidence098 result;
+    if(!valid(a,sr)||sr<32000||sr>64000)return result;
+    for(auto& c:a)if(std::any_of(c.begin(),c.end(),[](float v){return !std::isfinite(v);}))return result;
+    const int n=int(a[0].size()),count=(n+H-1)/H+1;auto bands=bandMap(sr);
+    std::vector<Features> f(size_t(count),Features{});float maxE=0;
+    for(int t=0;t<count;++t){f[t]=features(a,t*H,bands);maxE=std::max(maxE,f[t][B]);}
+    result.valid=true;if(maxE<=1e-12f)return result;
+    std::vector<float> q(count);
+    for(int t=0;t<count;++t)if(f[t][B]>maxE*.002f){auto p=predictFamily099(f,t);for(int b=0;b<B;++b)q[t]+=p[b][0]*std::exp(f[t][b]);result.maxScore=std::max(result.maxScore,q[t]);}
+    std::vector<int> peaks;for(int t=0;t<count;++t)if(q[t]>=.75f&&(t==0||q[t]>=q[t-1])&&(t==count-1||q[t]>q[t+1]))peaks.push_back(t);
+    std::stable_sort(peaks.begin(),peaks.end(),[&](int a,int b){return q[a]>q[b];});
+    std::vector<int> chosen;for(int t:peaks)if(std::none_of(chosen.begin(),chosen.end(),[&](int u){return std::abs(u-t)<10;}))chosen.push_back(t);
+    for(int t:chosen)if(t*H<n)result.samples.push_back(t*H);std::sort(result.samples.begin(),result.samples.end());
+    result.allow=result.maxScore>=.80f||chosen.size()>=2;return result;
+}
+NeuralSeparation separateExperimental(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity,bool familyCandidate){
     NeuralSeparation r;
     // 0.8 mask frontend is calibrated at 44.1 kHz. Limit this beta to
     // conventional loop rates until the high-rate multiresolution path is validated.
@@ -215,12 +271,12 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
     std::vector<float> norm(size_t(n),0.f);std::vector<Spectrum> s(a.size());Spectrum tmp;
     for(int t=0;t<count;++t){
         if(progress&&t%8==0&&!progress(.12f+.73f*t/count))return {};
-        features(a,t*H,bands,&s);auto p=predict(f,t);
+        features(a,t*H,bands,&s);auto p=familyCandidate?hybridFamily099(f,t):predict(f,t);
         // Sharpen only unambiguous spectral bins, never force a winner when
         // competing real instruments share the frequency band.
         for(int b=0;b<B;++b){
             auto best=std::max_element(p[b].begin(),p[b].end());
-            if(*best>.78f){float boost=.30f*(*best-.78f)/.22f;for(auto& v:p[b])v*=1-boost;*best+=boost;}
+            if(!familyCandidate&&*best>.78f){float boost=.30f*(*best-.78f)/.22f;for(auto& v:p[b])v*=1-boost;*best+=boost;}
             float weight=std::exp(f[size_t(t)][b]);
             for(int k=0;k<C;++k)if(p[b][k]>.66f)evidence[size_t(t)][k]+=weight*p[b][k];
         }
@@ -229,7 +285,7 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
         // Nonnegative masks with shared stereo phase, sum <= 1. Uncertain
         // energy is intentionally not allocated; the exact residual stays put.
         for(int k=0;k<C;++k){
-            if(k==9&&!allowKick)continue;
+            if((k==9&&!allowKick)||(familyCandidate&&(k==5||k==7||k==8||k>=11)))continue;
             bool rare=k>=12;float floor=rare?.57f:.22f,full=rare?.90f:.48f;
             std::array<float,B> m{};
             for(int b=0;b<B;++b)m[b]=p[b][k]*std::clamp((p[b][k]-floor)/(full-floor),0.f,1.f);
@@ -254,7 +310,7 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
                 if(std::any_of(candidates.begin(),candidates.end(),[&](const auto& q){return std::abs(q.sample-h.sample)<.014*sr;}))continue;
                 if(h.confidence<.08f)continue;
                 auto p=recogniseAt(stem,sr,h.sample,std::min(n,h.sample+int(.065*sr)));
-                if(p[k]>.58f)candidates.push_back(h);
+                if(p[k]>.58f||(familyCandidate&&k==6&&p[7]>.58f))candidates.push_back(h);
             }
             std::stable_sort(candidates.begin(),candidates.end(),[](auto& a,auto& b){return a.sample<b.sample;});
         }
@@ -267,8 +323,10 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
             if(local<1.e-11||local/(localSource+1.e-15)<.003)continue;
             auto p=recogniseAt(stem,sr,h.sample,end);
             float conf=p[k];
+            if(familyCandidate&&(k==4||k==6))conf=std::max(p[k],p[k+1]);
             auto mixP=recogniseAt(a,sr,h.sample,end);
             conf=std::max(conf,.89f*mixP[k]);
+            if(familyCandidate&&(k==4||k==6))conf=std::max(conf,.89f*mixP[k+1]);
             // Generic hats are a family; subtype confidence cannot be
             // inferred just because the mask assigned some energy.
             if(k==0||k==1)conf=std::max(conf,.66f*p[2]);
@@ -341,9 +399,97 @@ NeuralSeparation groupHandDrumStems096(const Audio& source,double sr,NeuralSepar
 NeuralSeparation groupHandDrumStems097(const Audio& source,double sr,NeuralSeparation r){
     return groupHandDrumStems(source,sr,std::move(r),true);
 }
+// Group supported estimates after analysis, keeping every unallocated or
+// hidden class in the original residual. No independent normalization per side.
+NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,NeuralSeparation r){
+    if(!r.valid||r.grouped||!valid(source,sr)||bpm<=0)return r;
+    const int n=int(source[0].size());
+    const Audio zero(source.size(),std::vector<float>(n));
+    auto clear=[&](int k){r.stems[k]=zero;r.hits[k].clear();r.supported[k]=false;r.energyRatio[k]=0;};
+    auto combine=[&](std::initializer_list<int> ids,int dest,Instrument inst){
+        Audio a=zero;std::vector<Hit> hits;
+        for(int k:ids)if(r.supported[k]&&r.stems[k].size()==source.size()){
+            for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j)a[c][j]+=r.stems[k][c][j];
+            for(auto h:r.hits[k]){
+                h.acousticSubtype=h.instrument;
+                if(inst==Instrument::HiHat && h.instrument==Instrument::OpenHat)h.intrinsicGridLock=true;
+                h.instrument=inst;hits.push_back(h);
+            }
+        }
+        for(int k:ids)clear(k);
+        std::stable_sort(hits.begin(),hits.end(),[](auto& a,auto& b){return a.sample<b.sample;});
+        std::vector<Hit> unique;
+        for(auto h:hits){
+            if(!unique.empty()&&h.sample-unique.back().sample<.012*sr){
+                bool protect=h.intrinsicGridLock||unique.back().intrinsicGridLock;
+                if(h.instrumentConfidence>unique.back().instrumentConfidence)unique.back()=h;
+                unique.back().intrinsicGridLock=protect;
+            }else unique.push_back(h);
+        }
+        if(!unique.empty()){r.stems[dest]=std::move(a);r.hits[dest]=std::move(unique);r.supported[dest]=true;}
+    };
+    combine({0,1,2},2,Instrument::HiHat);
+    combine({6,7},6,Instrument::HandDrum);
+    combine({4,5},4,Instrument::Clap);
+    // Clap ghost: suppress decay-only detections. Split one summed estimate
+    // using complementary raised-cosine ownership; tails aren't independent
+    // sources, so overlapped ghost/main strikes remain approximate.
+    if(r.supported[4]){
+        auto combined=r.stems[4];auto events=r.hits[4];std::vector<Hit> kept;
+        auto rms=[&](int lo,int hi){double en=0;int ct=0;for(auto& c:combined)for(int j=std::max(0,lo);j<std::min(n,hi);++j){en+=double(c[j])*c[j];++ct;}return std::sqrt(en/std::max(1,ct));};
+        const int attack=std::max(1,int(.012*sr)),guard=int(.075*sr);
+        for(auto h:events){
+            if(!kept.empty()&&h.sample-kept.back().sample<guard){
+                double before=rms(h.sample-attack,h.sample),after=rms(h.sample,h.sample+attack);
+                if(after<before*1.35)continue;
+            }
+            kept.push_back(h);
+        }
+        const double beat=sr*60/bpm;
+        double mainPeak=0;for(auto h:kept)if(std::abs(h.sample-std::round(h.sample/beat)*beat)<=.022*sr)mainPeak=std::max(mainPeak,rms(h.sample,h.sample+attack));
+        std::vector<Hit> main,ghost;
+        std::vector<float> ownership(n,0.f);
+        for(size_t i=0;i<kept.size();++i){
+            auto h=kept[i];double distance=std::abs(h.sample-std::round(h.sample/beat)*beat);
+            bool isGhost=distance>.022*sr||(mainPeak>0&&rms(h.sample,h.sample+attack)<mainPeak*.22);
+            h.instrument=isGhost?Instrument::ClapGhost:Instrument::Clap;h.intrinsicGridLock=!isGhost;
+            (isGhost?ghost:main).push_back(h);
+            if(!isGhost)continue;
+            int lo=std::max(0,h.sample-int(.004*sr)),hi=i+1<kept.size()?std::max(lo,kept[i+1].sample-int(.004*sr)):n;
+            int fade=std::max(1,std::min(int(.004*sr),(hi-lo)/2));
+            for(int j=lo;j<hi;++j){
+                double t=std::clamp(double(j-lo)/fade,0.,1.);
+                if(i+1<kept.size())t=std::min(t,std::clamp(double(hi-1-j)/fade,0.,1.));
+                if(i==0&&h.sample==0)t=1.;
+                ownership[j]=std::max(ownership[j],float(.5-.5*std::cos(3.141592653589793*t)));
+            }
+        }
+        clear(4);clear(5);
+        // All-ghost or all-main has no split, so exact source estimate remains.
+        if(main.empty()&&!ghost.empty()){r.stems[5]=std::move(combined);}
+        else if(ghost.empty()){r.stems[4]=std::move(combined);}
+        else for(size_t c=0;c<source.size();++c)for(int j=0;j<n;++j){
+            float g=combined[c][j]*ownership[j];r.stems[5][c][j]=g;r.stems[4][c][j]=combined[c][j]-g;
+        }
+        r.hits[4]=std::move(main);r.hits[5]=std::move(ghost);
+        r.supported[4]=!r.hits[4].empty();r.supported[5]=!r.hits[5].empty();
+    }
+    // Only clearly low, body-bearing toms are exposed. Uncertain tom energy
+    // stays in residual, not relabelled as a hand drum.
+    if(r.supported[10]){
+        auto& hits=r.hits[10];hits.erase(std::remove_if(hits.begin(),hits.end(),[&](const Hit& h){
+            auto f=instrumentFeatures(r.stems[10],sr,h.sample);
+            return h.instrumentConfidence<.65f||f[8]>std::log10(280.)||f[18]<std::log10(.62)||f[13]<-2.2;
+        }),hits.end());if(hits.empty())clear(10);
+    }
+    for(int k:{8,11,12,13,14})clear(k);
+    double total=0;for(auto& c:source)for(float v:c)total+=double(v)*v;
+    for(int k=0;k<15;++k){double en=0;if(r.supported[k])for(auto& c:r.stems[k])for(float v:c)en+=double(v)*v;r.energyRatio[k]=float(en/(total+1e-20));}
+    r.grouped=true;return r;
+}
 bool supportsInstrument(const NeuralSeparation& r,Instrument inst){
     if(!r.valid)return false;
-    for(size_t k=0;k<modelClasses.size();++k)if(r.supported[k]&&instrumentMatches(inst,modelClasses[k]))return true;
+    for(size_t k=0;k<modelClasses.size();++k)if(r.supported[k]&&instrumentMatches(inst,stemInstrument(r,k)))return true;
     return false;
 }
 std::vector<Hit> isolatedHits(const NeuralSeparation& r){
@@ -353,7 +499,7 @@ std::vector<Hit> isolatedHits(const NeuralSeparation& r){
 }
 static bool selectedForRemoval(const Settings& s,Instrument inst){
     if(inst==Instrument::Kick)return s.removeKick;
-    if(inst==Instrument::Clap)return s.removeClap;
+    if(inst==Instrument::Clap)return s.removeClap||s.removed[size_t(inst)];
     return s.removed[size_t(inst)]||(instrumentMatches(Instrument::HandDrum,inst)&&s.removed[size_t(Instrument::HandDrum)])||(instrumentMatches(Instrument::TopPerc,inst)&&s.removed[size_t(Instrument::TopPerc)]);
 }
 static bool shape(const Audio& x,const Audio& a){
@@ -375,8 +521,8 @@ std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSepara
     for(size_t k=0;k<modelClasses.size();++k){
         if(!r.supported[k])continue;
         std::vector<Hit> h;std::vector<size_t> ids;
-        for(size_t i=0;i<hits.size();++i)if(hits[i].instrument==modelClasses[k]){h.push_back(hits[i]);ids.push_back(i);}
-        auto local=stemSettings(s,modelClasses[k]);auto t=targets(h,length,sr,local);
+        for(size_t i=0;i<hits.size();++i)if(hits[i].instrument==stemInstrument(r,k)){h.push_back(hits[i]);ids.push_back(i);}
+        auto local=stemSettings(s,stemInstrument(r,k));auto t=targets(h,length,sr,local);
         for(size_t i=0;i<t.size();++i){
             auto& e=h[i];
             if(t[i]!=e.sample && e.instrumentConfidence>0 && e.instrumentConfidence<.67f && s.gridLock){
@@ -422,12 +568,12 @@ static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparat
     std::vector<float> envelope(n,0.f);
     bool active=false;
     for(size_t k=0;k<modelClasses.size();++k){
-        auto inst=modelClasses[k];
+        auto inst=stemInstrument(r,k);
         if(!r.supported[k]||!s.deepRemove[size_t(inst)]||!selectedForRemoval(s,inst))continue;
         for(auto& e:r.hits[k]){
             if(e.instrumentConfidence<.50f)continue;
             int first=std::max(0,e.sample-int(.004*sr));
-            double tail=inst==Instrument::Clap||inst==Instrument::Snare?.155:inst==Instrument::Kick?.13:.10;
+            double tail=inst==Instrument::Clap||inst==Instrument::Snare||inst==Instrument::ClapGhost?.155:inst==Instrument::Kick?.13:.10;
             int end=std::min(int(n),e.sample+int(sr*tail));
             // Look at the actual target decay, not a fixed cut length. For
             // quiet/short clap tails the gate tapers as soon as evidence fades.
@@ -454,8 +600,8 @@ static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparat
     if(!active)return;
     std::array<bool,15> ok{};for(size_t k=0;k<15;++k)ok[k]=r.supported[k]&&shape(r.stems[k],original);
     std::vector<float> guard(n,0.f);
-    for(size_t k=0;k<15;++k)if(ok[k]&&!selectedForRemoval(s,modelClasses[k]))for(auto& e:r.hits[k]){
-        int radius=int(sr*.018),tail=int(sr*(modelClasses[k]==Instrument::Kick?.085:modelClasses[k]==Instrument::Clap||modelClasses[k]==Instrument::Snare?.065:.038));
+    for(size_t k=0;k<15;++k)if(ok[k]&&!selectedForRemoval(s,stemInstrument(r,k)))for(auto& e:r.hits[k]){
+        int radius=int(sr*.018),tail=int(sr*(stemInstrument(r,k)==Instrument::Kick?.085:stemInstrument(r,k)==Instrument::Clap||stemInstrument(r,k)==Instrument::Snare||stemInstrument(r,k)==Instrument::ClapGhost?.065:.038));
         for(int j=std::max(0,e.sample-radius);j<std::min(int(n),e.sample+tail);++j){
             double w=j<e.sample?1.-double(e.sample-j)/std::max(1,radius):1.-double(j-e.sample)/std::max(1,tail);
             guard[j]=std::max(guard[j],float(std::clamp(w,0.,1.)));
@@ -475,7 +621,7 @@ static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparat
                 float residual=original[c][j],wanted=0;
                 for(size_t k=0;k<15;++k)if(ok[k]){
                     auto v=r.stems[k][c][j];residual-=v;
-                    if(selectedForRemoval(s,modelClasses[k])&&s.deepRemove[size_t(modelClasses[k])])wanted+=v;
+                    if(selectedForRemoval(s,stemInstrument(r,k))&&s.deepRemove[size_t(stemInstrument(r,k))])wanted+=v;
                 }
                 aa+=double(wanted)*wanted;bb+=double(residual)*residual;ab+=double(wanted)*residual;
             }
@@ -486,7 +632,14 @@ static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparat
     for(size_t j=0;j<n;++j){
         float w=envelope[j]*std::clamp(s.removeAmount,0.f,1.f);if(w<=0)continue;
         if(!s.protectOthers){
-            for(auto& c:result)c[j]*=1.f-w;
+            // Deep cuts the unassigned residual more aggressively, never
+            // multiplies the whole mix and destroys another supported stem.
+            w*=1.f-guard[j];
+            for(size_t c=0;c<result.size();++c){
+                float residual=original[c][j];
+                for(size_t k=0;k<15;++k)if(ok[k])residual-=r.stems[k][c][j];
+                result[c][j]-=w*residual;
+            }
             continue;
         }
         // Only attenuate the unassigned residual; other separated stems
@@ -506,7 +659,7 @@ Audio renderIsolated(const Audio& a,const NeuralSeparation& r,const std::vector<
     if(solo)for(auto& c:result)std::fill(c.begin(),c.end(),0.f);
     const auto destinations=isolatedTargets(hits,r,int(a[0].size()),sr,s);
     for(size_t k=0;k<modelClasses.size();++k){
-        auto inst=modelClasses[k];const auto& stem=r.stems[k];
+        auto inst=stemInstrument(r,k);const auto& stem=r.stems[k];
         if(!r.supported[k]||!shape(stem,a)||(solo&&!instrumentMatches(s.soloInstrument,inst)))continue;
         bool remove=selectedForRemoval(s,inst);
         float gain=std::clamp(s.stemGain[size_t(inst)],0.f,1.f);

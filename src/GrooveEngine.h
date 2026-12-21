@@ -9,7 +9,7 @@
 namespace groove {
 using Audio = std::vector<std::vector<float>>;
 enum class Profile { Auto, Hats, Shakers, Percussion };
-enum class Instrument { All, Unknown, Kick, HiHat, Shaker, Conga, Bongo, Timbale, HandDrum, TopPerc, Clap, OpenHat, ClosedHat, Snare, Tom, Crash, Rimshot, Clave, Cowbell, Count };
+enum class Instrument { All, Unknown, Kick, HiHat, Shaker, Conga, Bongo, Timbale, HandDrum, TopPerc, Clap, OpenHat, ClosedHat, Snare, Tom, Crash, Rimshot, Clave, Cowbell, ClapGhost, Count };
 const char* instrumentName(Instrument);
 const char* instrumentShort(Instrument);
 bool instrumentMatches(Instrument filter,Instrument actual);
@@ -34,6 +34,8 @@ struct Hit {
     float instrumentConfidence=0;
     bool instrumentManual=false;
     bool gridProtected=false, manualUnlock=false, deleted=false, duplicate=false;
+    bool intrinsicGridLock=false; // retained when grouping open hats / backbeat drums
+    Instrument acousticSubtype=Instrument::Unknown;
     float gain=1.f;
     std::array<float,15> classPresence{};
 };

@@ -1,6 +1,7 @@
 #include "CreativeEngine.h"
 #include "PatternStats09.h"
 #include "RhythmFamilies091.h"
+#include "RhythmFamilies099.h"
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -16,8 +17,14 @@ RhythmPattern transferPattern(const Audio& a,double sr,double bpm,Instrument ins
  RhythmPattern p;if(!valid(a)||sr<=0||bpm<=0)return p;double beatSamples=sr*60/bpm;
  p.beats=std::max(1.,std::round(a.front().size()/beatSamples));
  std::vector<Hit> h;Audio grouped;const Audio* x=&a;
- if(inst!=Instrument::All&&sep&&sep->valid){int k=modelIndex(inst);if(k>=0&&sep->supported[k]){h=sep->hits[k];x=&sep->stems[k];}else if(inst==Instrument::HiHat){for(int j=0;j<3;++j)if(sep->supported[j])h.insert(h.end(),sep->hits[j].begin(),sep->hits[j].end());}
- else if(inst==Instrument::HandDrum){grouped=Audio(a.size(),std::vector<float>(a[0].size()));for(int j:{6,7})if(sep->supported[j]&&sep->stems[j].size()==a.size()&&std::all_of(sep->stems[j].begin(),sep->stems[j].end(),[&](const auto& ch){return ch.size()==a[0].size();})){h.insert(h.end(),sep->hits[j].begin(),sep->hits[j].end());for(size_t c=0;c<a.size();++c)for(size_t q=0;q<a[c].size();++q)grouped[c][q]+=sep->stems[j][c][q];}x=&grouped;}else return p;}
+ if(inst!=Instrument::All&&sep&&sep->valid){
+    grouped=Audio(a.size(),std::vector<float>(a[0].size()));bool found=false;
+    for(size_t k=0;k<modelClasses.size();++k)if(sep->supported[k]&&instrumentMatches(inst,stemInstrument(*sep,k))&&sep->stems[k].size()==a.size()&&std::all_of(sep->stems[k].begin(),sep->stems[k].end(),[&](const auto& ch){return ch.size()==a[0].size();})){
+        found=true;h.insert(h.end(),sep->hits[k].begin(),sep->hits[k].end());
+        for(size_t c=0;c<a.size();++c)for(size_t q=0;q<a[c].size();++q)grouped[c][q]+=sep->stems[k][c][q];
+    }
+    if(!found)return p;x=&grouped;
+ }
  else {h=detect(a,sr,Profile::Auto,75);classifyInstruments(a,sr,h,true);if(inst!=Instrument::All)h.erase(std::remove_if(h.begin(),h.end(),[&](auto& q){return !instrumentMatches(inst,q.instrument);}),h.end());}
  std::stable_sort(h.begin(),h.end(),[](auto& l,auto&r){return l.sample<r.sample;});
  float peak=0;for(auto& q:h){float v=rmsAt(*x,q.sample,int(.025*sr));if(q.sample/beatSamples>=p.beats||(!p.hits.empty()&&q.sample/beatSamples-p.hits.back().beat<(inst==Instrument::HandDrum?.014*sr/beatSamples:.008)))continue;p.hits.push_back({q.sample/beatSamples,v,false});peak=std::max(peak,v);}
@@ -28,35 +35,29 @@ RhythmPattern generatePattern(Instrument inst,int bars,double density,double com
  RhythmPattern p;p.beats=std::clamp(bars,1,8)*4;auto k=modelIndex(inst);p.learned=k>=0&&pattern09::sources[k]>=3;
  std::mt19937 rng(seed);std::uniform_real_distribution<double> u(0,1);std::normal_distribution<double> normal(0,1);density=std::clamp(density,0.,1.);complexity=std::clamp(complexity,0.,1.);gr=std::clamp(gr,0.,1.);
  for(auto hit:keep.hits)if(hit.locked&&hit.beat>=0&&hit.beat<p.beats)p.hits.push_back(hit);
- int fam=inst==Instrument::Shaker?0:inst==Instrument::Conga?1:inst==Instrument::Bongo||inst==Instrument::HandDrum?2:-1;
+ int fam=inst==Instrument::Shaker?0:(inst==Instrument::Conga||inst==Instrument::Bongo||inst==Instrument::HandDrum)?1:-1;
  if(fam>=0){
-    p.learned=true;std::array<double,6> weights{};
-    for(int c=0;c<6;++c){
-       int b=(fam*6+c)*16;double density=0,micro=0;for(int j=0;j<16;++j){density+=rhythm091::probability[b+j];micro+=std::abs(rhythm091::offset[b+j])*rhythm091::probability[b+j];}
+    p.learned=true;std::array<double,8> weights{};
+    for(int c=0;c<8;++c){
+       int b=(fam*8+c)*32;double density=0,micro=0;for(int j=0;j<32;++j){density+=rhythm099::probability[b+j];micro+=std::abs(rhythm099::offset[b+j])*rhythm099::probability[b+j];}
        micro/=std::max(1.,density);
-       // Select statistically learned clusters; style biases existing families
-       // toward different rhythmic density/pocket, never generates timbre.
        double bias=style==1?1.+4.*micro:style==2?1./(.15+micro):style==3?.3+density/10.:1.;
-       weights[c]=rhythm091::weight[fam*6+c]*bias;
+       weights[c]=rhythm099::weight[fam*8+c]*bias;
     }
-    std::discrete_distribution<int> cluster(weights.begin(),weights.end());
-    int cls=cluster(rng);
+    std::discrete_distribution<int> cluster(weights.begin(),weights.end());int cls=cluster(rng);
     for(int bar=0;bar<int(p.beats/4);++bar){
       if(bar>0&&complexity>.4&&u(rng)<complexity*.24)cls=cluster(rng);
-      int base=(fam*6+cls)*16;
-      std::array<int,16> order{};std::iota(order.begin(),order.end(),0);
-      // A recurrent cluster's most probable slots give a coherent base;
-      // density selects the number of hits, complexity changes less certain slots.
-      std::array<double,16> score{};
-      for(int j=0;j<16;++j)score[j]=rhythm091::probability[base+j]+complexity*.22*(u(rng)-.5);
+      int base=(fam*8+cls)*32;
+      std::array<int,32> order{};std::iota(order.begin(),order.end(),0);
+      std::array<double,32> score{};for(int j=0;j<32;++j)score[j]=rhythm099::probability[base+j]+complexity*.16*(u(rng)-.5);
       std::stable_sort(order.begin(),order.end(),[&](int a,int b){return score[a]>score[b];});
-      double typical=0;for(int j=0;j<16;++j)typical+=rhythm091::probability[base+j];
-      int count=std::clamp(int(std::round(typical*(.48+1.05*density))),2,16);
+      double typical=0;for(int j=0;j<32;++j)typical+=rhythm099::probability[base+j];
+      int count=std::clamp(int(std::round(typical*(.48+1.05*density))),2,32);
       for(int ix=0;ix<count;++ix){
-        int j=order[ix];double off=std::clamp(double(rhythm091::offset[base+j])*gr,-.46,.46);
-        double beat=std::max(0.,bar*4+(j+off)/4.);
-        if(beat>=p.beats||std::any_of(p.hits.begin(),p.hits.end(),[&](auto&h){return std::abs(h.beat-beat)<.075;}))continue;
-        float gain=float(std::clamp(double(rhythm091::velocity[base+j])* (1.+(u(rng)-.5)*.16*complexity),.12,1.));
+        int j=order[ix];double off=std::clamp(double(rhythm099::offset[base+j])*gr,-.46,.46);
+        double beat=std::max(0.,bar*4+(j+off)/8.);
+        if(beat>=p.beats||std::any_of(p.hits.begin(),p.hits.end(),[&](auto&h){return std::abs(h.beat-beat)<.035;}))continue;
+        float gain=float(std::clamp(double(rhythm099::velocity[base+j])*(1.+(u(rng)-.5)*.12*complexity),.09,1.));
         p.hits.push_back({beat,gain,false});
       }
     }
