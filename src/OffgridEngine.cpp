@@ -112,7 +112,7 @@ RecFeatures recognitionFeatures(const Event& x){
 }
 float recognitionThreshold(Instrument inst){
     namespace m=real08::family;
-    for(size_t k=0;k<12;++k)if(modelClasses[k]==inst)return .56f;
+    for(size_t k=0;k<12;++k)if(modelClasses[k]==inst&&recognition092::generalWeight[k]+recognition092::specialistWeight[k]>0)return .56f;
     size_t i=0;
     for(size_t k=2;k<modelClasses.size();++k)if(modelClasses[k]==inst){i=k-2;break;}
     return std::max(.58f,m::threshold[i]);

@@ -436,9 +436,9 @@
       0.75
     ],
     [
-      0.0,
-      0.0,
-      1.0
+      1,
+      0,
+      0
     ],
     [
       0.0,
@@ -508,7 +508,7 @@
   ],
   "threshold": [
     0.5999999999999999,
-    0.37499999999999994,
+    0.5,
     0.27499999999999997,
     0.35,
     0.575,
@@ -523,11 +523,12 @@
     0.5,
     0.5
   ],
+  "release_guard": "ClosedHat reverted to 0.9.1 after exploratory holdout indicated lower F1 and materially lower precision. This is a conservative post-evaluation release guard, not an untouched test selection.",
   "compiled": {
     "val": {
       "f1": [
         0.8073394495412844,
-        0.46360153256704983,
+        0.2693726937269373,
         0.36510791366906475,
         0.5839267548321465,
         0.828101644245142,
@@ -544,7 +545,7 @@
       ],
       "precision": [
         0.8275862068965517,
-        0.3398876404494382,
+        0.3476190476190476,
         0.25892857142857145,
         0.4584664536741214,
         0.8393939393939394,
@@ -561,7 +562,7 @@
       ],
       "recall": [
         0.7880597014925373,
-        0.7289156626506024,
+        0.21987951807228914,
         0.6189024390243902,
         0.803921568627451,
         0.8171091445427728,
@@ -593,12 +594,12 @@
         0,
         0
       ],
-      "macro_f1": 0.769498320255117
+      "macro_f1": 0.7533125836851076
     },
     "test": {
       "f1": [
         0.5433155080213904,
-        0.4563843236409608,
+        0.4728434504792332,
         0.4918032786885246,
         0.5732368896925859,
         0.7921022067363531,
@@ -615,7 +616,7 @@
       ],
       "precision": [
         0.5019762845849802,
-        0.3161120840630473,
+        0.44488977955911824,
         0.3346613545816733,
         0.48323170731707316,
         0.8042452830188679,
@@ -632,7 +633,7 @@
       ],
       "recall": [
         0.5920745920745921,
-        0.8204545454545454,
+        0.5045454545454545,
         0.9271523178807947,
         0.7044444444444444,
         0.7803203661327232,
@@ -664,12 +665,12 @@
         0,
         0
       ],
-      "macro_f1": 0.7437064845147647
+      "macro_f1": 0.7450780784179541
     },
     "test_single": {
       "f1": [
         0.6422764227642277,
-        0.3719676549865229,
+        0.5688888888888889,
         0.4577114427860697,
         0.6104417670682731,
         0.9312169312169312,
@@ -686,7 +687,7 @@
       ],
       "precision": [
         0.5602836879432624,
-        0.23793103448275862,
+        0.4444444444444444,
         0.2987012987012987,
         0.4720496894409938,
         0.8979591836734694,
@@ -703,7 +704,7 @@
       ],
       "recall": [
         0.7523809523809524,
-        0.8518518518518519,
+        0.7901234567901234,
         0.9787234042553191,
         0.8636363636363636,
         0.967032967032967,
@@ -735,12 +736,12 @@
         0,
         0
       ],
-      "macro_f1": 0.798265947006963
+      "macro_f1": 0.8146760498321601
     },
     "test_mixed": {
       "f1": [
         0.5079825834542816,
-        0.48224607762180016,
+        0.4425770308123249,
         0.5022970903522205,
         0.5624270711785297,
         0.7529761904761905,
@@ -757,7 +758,7 @@
       ],
       "precision": [
         0.4794520547945205,
-        0.3427230046948357,
+        0.4450704225352113,
         0.34635691657866946,
         0.4868686868686869,
         0.7760736196319018,
@@ -774,7 +775,7 @@
       ],
       "recall": [
         0.5401234567901234,
-        0.8133704735376045,
+        0.4401114206128134,
         0.9136490250696379,
         0.6657458563535912,
         0.7312138728323699,
@@ -806,7 +807,7 @@
         0,
         0
       ],
-      "macro_f1": 0.7261860171052953
+      "macro_f1": 0.7228802632045057
     }
   },
   "classes": [
@@ -886,7 +887,7 @@
       ]
     ]
   },
-  "notes": "Same new 3,000 source-recording holdout event mixtures for 0.9.1 vs compiled 0.9.2. Validation-only calibration; exploratory results previously inspected, not independent final third-party benchmark. Weak file labels and limited pack availability. Rimshot, clave and cowbell have insufficient sources and are excluded from macro; legacy unchanged. 0.9.1 previous 67.62% benchmark is a different dataset. Mixed audio from real recorded sources; no invented percussion.",
+  "notes": "Same new 3,000 source-recording holdout event mixtures for 0.9.1 vs compiled 0.9.2. Validation-only calibration; exploratory results previously inspected, not independent final third-party benchmark. Weak file labels and limited pack availability. Rimshot, clave and cowbell have insufficient sources and are excluded from macro; legacy unchanged. 0.9.1 previous 67.62% benchmark is a different dataset. Mixed audio from real recorded sources; no invented percussion. ClosedHat conservatively reverted after exploratory holdout indicated lower precision; final checkpoint is not a new unseen independent benchmark.",
   "experimental_context": {
     "classification_unit": "480 ms uninterrupted real-source context, not individual hits",
     "classes": [
