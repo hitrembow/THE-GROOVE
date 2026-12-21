@@ -7,6 +7,7 @@
 #include "Recognition093.h"
 #include "Recognition094.h"
 #include "Recognition095.h"
+#include "HandDrum096.h"
 #include <cmath>
 #include <algorithm>
 #include <complex>
@@ -115,6 +116,7 @@ RecFeatures recognitionFeatures(const Event& x){
 #include "Recognition093Frontend.h"
 #include "Recognition094Frontend.h"
 #include "Recognition095Frontend.h"
+#include "HandDrum096Frontend.h"
 }
 float recognitionThreshold(Instrument inst){
     namespace m=real08::family;
@@ -180,6 +182,12 @@ std::array<float,17> recogniseAt095Experimental(const Audio& a,double sr,int ons
     auto wave=waveform092(a,sr,onset,end);
     if(std::none_of(wave[0].begin(),wave[0].end(),[](float v){return std::isfinite(v)&&std::abs(v)>1.e-7f;})&&std::none_of(wave[1].begin(),wave[1].end(),[](float v){return std::isfinite(v)&&std::abs(v)>1.e-7f;}))return {};
     return run095(features093(wave));
+}
+// Independent family onset detector. Does not change other recognizers.
+std::vector<float> handDrumFrameScores096(const Audio& a,double sr){return dense096(a,sr);}
+std::vector<Hit> detectHandDrum096(const Audio& a,double sr){
+    if(!valid(a,sr))return {};
+    return denseHits096(dense096(a,sr),int(a[0].size()),sr);
 }
 NeuralSeparation separateExperimental(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity){
     NeuralSeparation r;
@@ -277,6 +285,42 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
         r.supported[k]=!r.hits[k].empty();
     }
     r.valid=true;if(progress)progress(1);return r;
+}
+// Experimental adapter: combine only stems already supported by the separation
+// engine. No extra spectral energy is taken from other tracks or the residual.
+NeuralSeparation groupHandDrumStems096(const Audio& source,double sr,NeuralSeparation r){
+    if(!r.valid||!valid(source,sr)||(!r.supported[6]&&!r.supported[7]))return r;
+    const auto n=source[0].size();
+    Audio group(source.size(),std::vector<float>(n,0.f));std::vector<Hit> candidates;
+    for(int k:{6,7})if(r.supported[k]){
+        if(r.stems[k].size()!=source.size()||std::any_of(r.stems[k].begin(),r.stems[k].end(),[&](const auto& c){return c.size()!=n;}))return r;
+        for(size_t c=0;c<source.size();++c)for(size_t i=0;i<n;++i)group[c][i]+=r.stems[k][c][i];
+        candidates.insert(candidates.end(),r.hits[k].begin(),r.hits[k].end());
+    }
+    // Family score supplements legacy candidates only where the existing
+    // isolated stem actually has local energy. Never cut the original mixture.
+    auto detected=detectHandDrum096(source,sr);
+    const int span=std::max(1,int(.035*sr)),near=std::max(1,int(.014*sr));
+    for(auto h:detected){
+        double local=0,mix=0;for(size_t c=0;c<source.size();++c)for(int j=h.sample;j<std::min(int(n),h.sample+span);++j){local+=double(group[c][j])*group[c][j];mix+=double(source[c][j])*source[c][j];}
+        if(local<1e-11||local/(mix+1e-15)<.003)continue;
+        // Prefer the dedicated family timestamp for matched legacy events.
+        candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[&](const Hit& old){return std::abs(old.sample-h.sample)<near;}),candidates.end());
+        candidates.push_back(h);
+    }
+    std::stable_sort(candidates.begin(),candidates.end(),[](const Hit& a,const Hit& b){return a.sample<b.sample;});
+    std::vector<Hit> merged;
+    for(auto h:candidates){
+        h.instrument=Instrument::Conga; // private storage slot; UI presents HandDrum.
+        h.classPresence[6]=std::max({h.classPresence[6],h.classPresence[7],h.instrumentConfidence});
+        if(!merged.empty()&&h.sample-merged.back().sample<near){if(h.instrumentConfidence>merged.back().instrumentConfidence)merged.back()=h;}
+        else merged.push_back(h);
+    }
+    if(merged.empty())return r;
+    double en=0,total=0;for(size_t c=0;c<source.size();++c)for(size_t j=0;j<n;++j){en+=double(group[c][j])*group[c][j];total+=double(source[c][j])*source[c][j];}
+    r.stems[6]=std::move(group);r.energyRatio[6]=float(en/(total+1e-20));r.hits[6]=std::move(merged);r.supported[6]=true;
+    r.stems[7]=Audio(source.size(),std::vector<float>(n));r.energyRatio[7]=0;r.hits[7].clear();r.supported[7]=false;
+    return r;
 }
 bool supportsInstrument(const NeuralSeparation& r,Instrument inst){
     if(!r.valid)return false;

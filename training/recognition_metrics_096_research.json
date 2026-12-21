@@ -1,0 +1,813 @@
+{
+  "audit": {
+    "source_counts_by_split": {
+      "0": {
+        "old7": 467,
+        "old6": 214,
+        "old10": 121,
+        "layer": 23,
+        "clap": 22,
+        "snare": 36,
+        "closed": 11,
+        "open": 10,
+        "shaker": 4,
+        "old9": 55,
+        "old5": 52,
+        "old12": 2,
+        "old13": 1,
+        "old1": 7,
+        "old14": 1,
+        "old11": 12,
+        "old0": 5,
+        "old4": 5,
+        "old2": 49
+      },
+      "1": {
+        "old7": 105,
+        "old6": 40,
+        "old10": 20,
+        "layer": 5,
+        "clap": 4,
+        "snare": 8,
+        "closed": 2,
+        "open": 2,
+        "shaker": 2,
+        "old3": 1,
+        "old0": 5,
+        "old4": 1,
+        "old5": 3
+      },
+      "2": {
+        "old7": 76,
+        "old6": 40,
+        "old10": 20,
+        "layer": 4,
+        "clap": 4,
+        "snare": 6,
+        "closed": 2,
+        "open": 2,
+        "shaker": 2,
+        "old5": 14,
+        "old4": 1
+      },
+      "3": {
+        "old7": 188,
+        "old6": 91,
+        "old10": 30,
+        "layer": 12,
+        "clap": 30,
+        "snare": 50,
+        "closed": 13,
+        "open": 8,
+        "shaker": 3,
+        "old9": 16,
+        "old0": 3,
+        "old4": 4,
+        "old1": 3,
+        "old5": 3
+      }
+    },
+    "named_native_hand_loops_by_split": [
+      329,
+      47,
+      47,
+      47
+    ],
+    "note": "095 subgroup holdout retained; 909 kick held out from new model only; weak loop reference, not ground truth. Duplicate WAV PCM groups not replicated."
+  },
+  "source_usage": {
+    "0": {
+      "old9": [
+        55,
+        55
+      ],
+      "old6": [
+        214,
+        214
+      ],
+      "open": [
+        10,
+        10
+      ],
+      "old12": [
+        2,
+        2
+      ],
+      "old10": [
+        121,
+        121
+      ],
+      "old5": [
+        52,
+        52
+      ],
+      "closed": [
+        11,
+        11
+      ],
+      "old7": [
+        467,
+        467
+      ],
+      "old11": [
+        12,
+        12
+      ],
+      "old4": [
+        5,
+        5
+      ],
+      "layer": [
+        23,
+        23
+      ],
+      "old0": [
+        5,
+        5
+      ],
+      "snare": [
+        36,
+        36
+      ],
+      "shaker": [
+        4,
+        4
+      ],
+      "old2": [
+        49,
+        49
+      ],
+      "old1": [
+        7,
+        7
+      ],
+      "old14": [
+        1,
+        1
+      ],
+      "clap": [
+        22,
+        22
+      ],
+      "old13": [
+        1,
+        1
+      ]
+    },
+    "1": {
+      "old7": [
+        105,
+        105
+      ],
+      "old10": [
+        20,
+        20
+      ],
+      "open": [
+        2,
+        2
+      ],
+      "old0": [
+        5,
+        5
+      ],
+      "old6": [
+        40,
+        40
+      ],
+      "old5": [
+        3,
+        3
+      ],
+      "closed": [
+        2,
+        2
+      ],
+      "clap": [
+        4,
+        4
+      ],
+      "layer": [
+        5,
+        5
+      ],
+      "old4": [
+        1,
+        1
+      ],
+      "old3": [
+        1,
+        1
+      ],
+      "snare": [
+        8,
+        8
+      ],
+      "shaker": [
+        2,
+        2
+      ]
+    },
+    "2": {
+      "closed": [
+        2,
+        2
+      ],
+      "open": [
+        2,
+        2
+      ],
+      "old7": [
+        76,
+        76
+      ],
+      "old10": [
+        20,
+        20
+      ],
+      "layer": [
+        4,
+        4
+      ],
+      "old6": [
+        40,
+        40
+      ],
+      "clap": [
+        4,
+        4
+      ],
+      "snare": [
+        6,
+        6
+      ],
+      "old4": [
+        1,
+        1
+      ],
+      "old5": [
+        14,
+        14
+      ],
+      "shaker": [
+        2,
+        2
+      ]
+    },
+    "3": {
+      "old9": [
+        16,
+        16
+      ],
+      "old7": [
+        188,
+        188
+      ],
+      "old6": [
+        91,
+        91
+      ],
+      "open": [
+        8,
+        8
+      ],
+      "layer": [
+        12,
+        12
+      ],
+      "snare": [
+        50,
+        50
+      ],
+      "closed": [
+        13,
+        13
+      ],
+      "old5": [
+        3,
+        3
+      ],
+      "old4": [
+        4,
+        4
+      ],
+      "old10": [
+        30,
+        30
+      ],
+      "shaker": [
+        3,
+        3
+      ],
+      "clap": [
+        30,
+        30
+      ],
+      "old1": [
+        3,
+        3
+      ],
+      "old0": [
+        3,
+        3
+      ]
+    }
+  },
+  "training_frames": {
+    "controlled_and_initial_native": 153276,
+    "additional_native": 185329,
+    "total": 338605
+  },
+  "architecture": [
+    528,
+    128,
+    64,
+    1
+  ],
+  "initial_validation_calibration": {
+    "validation": {
+      "controlled": {
+        "f1": 0.8845654993514915,
+        "precision": 0.910547396528705,
+        "recall": 0.8600252206809584,
+        "tp": 682,
+        "fp": 67,
+        "fn": 111,
+        "median_matched_error_ms": 1.6780045351473922
+      },
+      "native_proxy": {
+        "f1": 0.6171003717472119,
+        "precision": 0.9803149606299213,
+        "recall": 0.45027124773960214,
+        "tp": 249,
+        "fp": 5,
+        "fn": 304,
+        "median_matched_error_ms": 1.655328798185941
+      }
+    },
+    "score": 0.8257231712785501,
+    "calibration": {
+      "controlled": {
+        "f1": 0.809375,
+        "precision": 0.8314606741573034,
+        "recall": 0.7884322678843226,
+        "tp": 518,
+        "fp": 105,
+        "fn": 139,
+        "median_matched_error_ms": 2.0408163265306123
+      },
+      "native_proxy": {
+        "f1": 0.5967016491754122,
+        "precision": 0.943127962085308,
+        "recall": 0.43640350877192985,
+        "tp": 199,
+        "fp": 12,
+        "fn": 257,
+        "median_matched_error_ms": 1.927437641723356
+      }
+    },
+    "threshold": 0.7500000000000002,
+    "gap_frames": 4,
+    "test_used_for_selection": false
+  },
+  "native_refinement": {
+    "selected_refinement_epoch": 9,
+    "validation": [
+      {
+        "controlled": {
+          "f1": 0.8806636885768986,
+          "precision": 0.8914728682170543,
+          "recall": 0.8701134930643127,
+          "tp": 690,
+          "fp": 84,
+          "fn": 103,
+          "median_matched_error_ms": 2.1541950113378685
+        },
+        "native_proxy": {
+          "f1": 0.7299412915851272,
+          "precision": 0.7953091684434968,
+          "recall": 0.674502712477396,
+          "tp": 373,
+          "fp": 96,
+          "fn": 180,
+          "median_matched_error_ms": 2.312925170068027
+        }
+      },
+      {
+        "controlled": {
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "median_matched_error_ms": null
+        },
+        "native_proxy": {
+          "f1": 0.6775155953349606,
+          "precision": 0.8142112125162972,
+          "recall": 0.5801207617278217,
+          "tp": 1249,
+          "fp": 285,
+          "fn": 904,
+          "median_matched_error_ms": 2.6530612244897958
+        }
+      }
+    ],
+    "calibration": [
+      {
+        "controlled": {
+          "f1": 0.7969348659003831,
+          "precision": 0.8024691358024691,
+          "recall": 0.791476407914764,
+          "tp": 520,
+          "fp": 128,
+          "fn": 137,
+          "median_matched_error_ms": 2.6643990929705215
+        },
+        "native_proxy": {
+          "f1": 0.7211981566820277,
+          "precision": 0.7597087378640777,
+          "recall": 0.6864035087719298,
+          "tp": 313,
+          "fp": 99,
+          "fn": 143,
+          "median_matched_error_ms": 2.6077097505668934
+        }
+      },
+      {
+        "controlled": {
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "median_matched_error_ms": null
+        },
+        "native_proxy": {
+          "f1": 0.7006332757628094,
+          "precision": 0.7712294043092522,
+          "recall": 0.6418776371308017,
+          "tp": 1217,
+          "fp": 361,
+          "fn": 679,
+          "median_matched_error_ms": 2.380952380952381
+        }
+      }
+    ],
+    "selection_score": 0.8279762781691693,
+    "threshold": 0.7500000000000002,
+    "gap_frames": 3,
+    "test_used_for_selection": false
+  },
+  "compiled_event_benchmarks": {
+    "runs": {
+      "fresh": {
+        "controlled": {
+          "files": 80,
+          "0.9.2": {
+            "f1": 0.5658582976699953,
+            "precision": 0.8161865569272977,
+            "recall": 0.433042212518195,
+            "tp": 595,
+            "fp": 134,
+            "fn": 779,
+            "median_matched_error_ms": 1.1111111111111112
+          },
+          "0.9.4": {
+            "f1": 0.572739788893988,
+            "precision": 0.7751552795031056,
+            "recall": 0.45414847161572053,
+            "tp": 624,
+            "fp": 181,
+            "fn": 750,
+            "median_matched_error_ms": 1.08843537414966
+          },
+          "0.9.5": {
+            "f1": 0.6339362618432386,
+            "precision": 0.7763713080168776,
+            "recall": 0.5356622998544396,
+            "tp": 736,
+            "fp": 212,
+            "fn": 638,
+            "median_matched_error_ms": 0.9750566893424036
+          },
+          "0.9.6 family": {
+            "f1": 0.7890039271688682,
+            "precision": 0.7743517869656622,
+            "recall": 0.8042212518195051,
+            "tp": 1105,
+            "fp": 322,
+            "fn": 269,
+            "median_matched_error_ms": 1.9727891156462585
+          }
+        },
+        "native_proxy": {
+          "files": 20,
+          "0.9.2": {
+            "f1": 0.4754208754208754,
+            "precision": 0.9463806970509383,
+            "recall": 0.31744604316546765,
+            "tp": 353,
+            "fp": 20,
+            "fn": 759,
+            "median_matched_error_ms": 0.5215419501133787
+          },
+          "0.9.4": {
+            "f1": 0.46725185685347737,
+            "precision": 0.9376693766937669,
+            "recall": 0.31115107913669066,
+            "tp": 346,
+            "fp": 23,
+            "fn": 766,
+            "median_matched_error_ms": 0.5668934240362812
+          },
+          "0.9.5": {
+            "f1": 0.4883255503669113,
+            "precision": 0.9457364341085271,
+            "recall": 0.329136690647482,
+            "tp": 366,
+            "fp": 21,
+            "fn": 746,
+            "median_matched_error_ms": 0.5215419501133787
+          },
+          "0.9.6 family": {
+            "f1": 0.5841642228739002,
+            "precision": 0.8397976391231029,
+            "recall": 0.447841726618705,
+            "tp": 498,
+            "fp": 95,
+            "fn": 614,
+            "median_matched_error_ms": 2.596371882086168
+          }
+        },
+        "no_hand": {
+          "files": 5,
+          "0.9.2": {
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "tp": 0,
+            "fp": 1,
+            "fn": 0,
+            "median_matched_error_ms": null
+          },
+          "0.9.4": {
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "tp": 0,
+            "fp": 4,
+            "fn": 0,
+            "median_matched_error_ms": null
+          },
+          "0.9.5": {
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "tp": 0,
+            "fp": 6,
+            "fn": 0,
+            "median_matched_error_ms": null
+          },
+          "0.9.6 family": {
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "tp": 0,
+            "fp": 16,
+            "fn": 0,
+            "median_matched_error_ms": null
+          }
+        },
+        "cpp_python_mean_abs_error": 0.001684479444520548
+      },
+      "native_all": {
+        "native_proxy": {
+          "files": 47,
+          "0.9.2": {
+            "f1": 0.4993270524899058,
+            "precision": 0.9452229299363057,
+            "recall": 0.33927754915409236,
+            "tp": 742,
+            "fp": 43,
+            "fn": 1445,
+            "median_matched_error_ms": 0.2947845804988662
+          },
+          "0.9.4": {
+            "f1": 0.4983322214809873,
+            "precision": 0.9210850801479655,
+            "recall": 0.34156378600823045,
+            "tp": 747,
+            "fp": 64,
+            "fn": 1440,
+            "median_matched_error_ms": 0.31746031746031744
+          },
+          "0.9.5": {
+            "f1": 0.5005018400802944,
+            "precision": 0.9326683291770573,
+            "recall": 0.3420210333790581,
+            "tp": 748,
+            "fp": 54,
+            "fn": 1439,
+            "median_matched_error_ms": 0.2947845804988662
+          },
+          "0.9.6 family": {
+            "f1": 0.6305177111716621,
+            "precision": 0.7801753202966959,
+            "recall": 0.5290352080475538,
+            "tp": 1157,
+            "fp": 326,
+            "fn": 1030,
+            "median_matched_error_ms": 2.6077097505668934
+          }
+        },
+        "cpp_python_mean_abs_error": 0.003456284204730764
+      },
+      "repeat095": {
+        "controlled": {
+          "files": 32,
+          "0.9.2": {
+            "f1": 0.6434782608695652,
+            "precision": 0.7974137931034483,
+            "recall": 0.5393586005830904,
+            "tp": 185,
+            "fp": 47,
+            "fn": 158,
+            "median_matched_error_ms": 0.47619047619047616
+          },
+          "0.9.4": {
+            "f1": 0.667779632721202,
+            "precision": 0.78125,
+            "recall": 0.5830903790087464,
+            "tp": 200,
+            "fp": 56,
+            "fn": 143,
+            "median_matched_error_ms": 0.48752834467120176
+          },
+          "0.9.5": {
+            "f1": 0.7042682926829268,
+            "precision": 0.7380191693290735,
+            "recall": 0.673469387755102,
+            "tp": 231,
+            "fp": 82,
+            "fn": 112,
+            "median_matched_error_ms": 0.5215419501133787
+          },
+          "0.9.6 family": {
+            "f1": 0.8962655601659751,
+            "precision": 0.8526315789473684,
+            "recall": 0.9446064139941691,
+            "tp": 324,
+            "fp": 56,
+            "fn": 19,
+            "median_matched_error_ms": 2.2108843537414966
+          }
+        },
+        "cpp_python_mean_abs_error": 0.001971909325220622
+      },
+      "originals": {
+        "controlled": {
+          "files": 387,
+          "0.9.2": {
+            "f1": 0.6482334869431644,
+            "precision": 0.4988179669030733,
+            "recall": 0.9254385964912281,
+            "tp": 211,
+            "fp": 212,
+            "fn": 17,
+            "median_matched_error_ms": 0.0
+          },
+          "0.9.4": {
+            "f1": 0.6238532110091743,
+            "precision": 0.4788732394366197,
+            "recall": 0.8947368421052632,
+            "tp": 204,
+            "fp": 222,
+            "fn": 24,
+            "median_matched_error_ms": 0.0
+          },
+          "0.9.5": {
+            "f1": 0.6406926406926406,
+            "precision": 0.4774193548387097,
+            "recall": 0.9736842105263158,
+            "tp": 222,
+            "fp": 243,
+            "fn": 6,
+            "median_matched_error_ms": 0.0
+          },
+          "0.9.6 family": {
+            "f1": 0.7862068965517242,
+            "precision": 0.6477272727272727,
+            "recall": 1.0,
+            "tp": 228,
+            "fp": 124,
+            "fn": 0,
+            "median_matched_error_ms": 0.0
+          }
+        },
+        "no_hand": {
+          "files": 159,
+          "0.9.2": {
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "tp": 0,
+            "fp": 103,
+            "fn": 0,
+            "median_matched_error_ms": null
+          },
+          "0.9.4": {
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "tp": 0,
+            "fp": 119,
+            "fn": 0,
+            "median_matched_error_ms": null
+          },
+          "0.9.5": {
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "tp": 0,
+            "fp": 124,
+            "fn": 0,
+            "median_matched_error_ms": null
+          },
+          "0.9.6 family": {
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "tp": 0,
+            "fp": 92,
+            "fn": 0,
+            "median_matched_error_ms": null
+          }
+        },
+        "cpp_python_mean_abs_error": null
+      }
+    },
+    "protocol": "One-to-one within 20 ms using family-only event truth. Fresh uses 80 new arrangements from heldout source recordings, repeated 095 is prior diagnostic regenerated, native_all uses named isolated genuine family loops with automatically derived proxy onsets and authentic nonfamily accompaniment; not annotated real mixed loops. Original-source test compares detection at first attack and counts extra tail hits as false positives. Release detector unchanged."
+  },
+  "grouped_dsp": {
+    "mixtures": 16,
+    "family_supported": 16,
+    "other_stems_and_markers_unchanged": 16,
+    "bypass_max_abs_error": 0.0,
+    "solo_max_abs_change_from_grouping": 0.0,
+    "stereo_correlation_max_change": 0.0,
+    "removal_complement_max_error": 0.0,
+    "median_extraction_snr_db_old": 4.729248046875,
+    "median_extraction_snr_db_grouped": 4.729248046875,
+    "median_remaining_other_snr_db": 6.956637382507324,
+    "manual_move_successes": 16,
+    "other_marker_positions_unchanged_when_moved": 16,
+    "moved_audio_finite_and_length_preserved": 16,
+    "family_pattern_transfer_nonempty": 16,
+    "separate_hit_counts_total": 108,
+    "grouped_hit_counts_total": 94,
+    "notes": "Sixteen placed mixtures of authentic heldout one-shot excerpts; baseline mask support required. SNR against exact input components not perceptual quality. Stereo/group comparisons at bypass, not proof of phase-free time editing."
+  },
+  "sample_rates": {
+    "loops": 12,
+    "controlled": {
+      "44100": {
+        "f1": 0.80306905370844,
+        "precision": 0.7772277227722773,
+        "recall": 0.8306878306878307,
+        "tp": 157,
+        "fp": 45,
+        "fn": 32,
+        "median_matched_error_ms": 1.836734693877551
+      },
+      "48000": {
+        "f1": 0.803030303030303,
+        "precision": 0.7681159420289855,
+        "recall": 0.8412698412698413,
+        "tp": 159,
+        "fp": 48,
+        "fn": 30,
+        "median_matched_error_ms": 1.9727891156462585
+      },
+      "96000": {
+        "f1": 0.80306905370844,
+        "precision": 0.7772277227722773,
+        "recall": 0.8306878306878307,
+        "tp": 157,
+        "fp": 45,
+        "fn": 32,
+        "median_matched_error_ms": 1.8594104308390023
+      }
+    },
+    "note": "Same authentic loop audio resampled, not independent samples."
+  },
+  "structural_tests": [
+    "PASS: deterministic patterns, locked event, exact length, silence render and compression bypass",
+    "PASS: timing coordinates, coincident class independence, unsupported stem, silence null (no synthetic instrument tests)",
+    "PASS grid protection, manual unlock, deterministic learned clusters, 297 generated pattern structures",
+    "PASS recognition rejects silence and invalid buffers; thresholds finite"
+  ],
+  "release_decision": "Grouped family UI staged; new dense grouped stem path opt-in only. Portable C++ validated. Mac/JUCE full UI build not run. Real mixed-loop onset annotation and separation quality remain unvalidated; controlled test false-positive increase prevents automatic promotion."
+}

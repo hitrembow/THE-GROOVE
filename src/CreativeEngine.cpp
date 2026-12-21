@@ -15,11 +15,12 @@ int modelIndex(Instrument inst){for(int i=0;i<int(modelClasses.size());++i)if(mo
 RhythmPattern transferPattern(const Audio& a,double sr,double bpm,Instrument inst,const NeuralSeparation* sep){
  RhythmPattern p;if(!valid(a)||sr<=0||bpm<=0)return p;double beatSamples=sr*60/bpm;
  p.beats=std::max(1.,std::round(a.front().size()/beatSamples));
- std::vector<Hit> h;const Audio* x=&a;
- if(inst!=Instrument::All&&sep&&sep->valid){int k=modelIndex(inst);if(k>=0&&sep->supported[k]){h=sep->hits[k];x=&sep->stems[k];}else if(inst==Instrument::HiHat){for(int j=0;j<3;++j)if(sep->supported[j])h.insert(h.end(),sep->hits[j].begin(),sep->hits[j].end());}else return p;}
+ std::vector<Hit> h;Audio grouped;const Audio* x=&a;
+ if(inst!=Instrument::All&&sep&&sep->valid){int k=modelIndex(inst);if(k>=0&&sep->supported[k]){h=sep->hits[k];x=&sep->stems[k];}else if(inst==Instrument::HiHat){for(int j=0;j<3;++j)if(sep->supported[j])h.insert(h.end(),sep->hits[j].begin(),sep->hits[j].end());}
+ else if(inst==Instrument::HandDrum){grouped=Audio(a.size(),std::vector<float>(a[0].size()));for(int j:{6,7})if(sep->supported[j]&&sep->stems[j].size()==a.size()&&std::all_of(sep->stems[j].begin(),sep->stems[j].end(),[&](const auto& ch){return ch.size()==a[0].size();})){h.insert(h.end(),sep->hits[j].begin(),sep->hits[j].end());for(size_t c=0;c<a.size();++c)for(size_t q=0;q<a[c].size();++q)grouped[c][q]+=sep->stems[j][c][q];}x=&grouped;}else return p;}
  else {h=detect(a,sr,Profile::Auto,75);classifyInstruments(a,sr,h,true);if(inst!=Instrument::All)h.erase(std::remove_if(h.begin(),h.end(),[&](auto& q){return !instrumentMatches(inst,q.instrument);}),h.end());}
  std::stable_sort(h.begin(),h.end(),[](auto& l,auto&r){return l.sample<r.sample;});
- float peak=0;for(auto& q:h){float v=rmsAt(*x,q.sample,int(.025*sr));if(q.sample/beatSamples>=p.beats||(!p.hits.empty()&&q.sample/beatSamples-p.hits.back().beat<.008))continue;p.hits.push_back({q.sample/beatSamples,v,false});peak=std::max(peak,v);}
+ float peak=0;for(auto& q:h){float v=rmsAt(*x,q.sample,int(.025*sr));if(q.sample/beatSamples>=p.beats||(!p.hits.empty()&&q.sample/beatSamples-p.hits.back().beat<(inst==Instrument::HandDrum?.014*sr/beatSamples:.008)))continue;p.hits.push_back({q.sample/beatSamples,v,false});peak=std::max(peak,v);}
  if(peak>1e-8f)for(auto& q:p.hits)q.gain=std::clamp(q.gain/peak,.06f,1.f);
  return p;
 }

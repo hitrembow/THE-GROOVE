@@ -13,6 +13,7 @@ int main(){
     for(bool transfer:{false,true}){auto q=recogniseAt093Experimental(silent,48000,0,48000,transfer);for(float x:q)assert(std::isfinite(x)&&x==0.f);auto v=recogniseAt093Experimental({},44100,0,0,transfer);for(float x:v)assert(x==0.f);}
     for(auto v:{recogniseAt094Experimental(silent,48000,0,48000),recogniseAt094Experimental({},44100,0,0)})for(float x:v)assert(std::isfinite(x)&&x==0.f);
     for(auto v:{recogniseAt095Experimental(silent,48000,0,48000),recogniseAt095Experimental({},44100,0,0),recogniseAt095Experimental(silent,48000,-1,48000)})for(float x:v)assert(std::isfinite(x)&&x==0.f);
+    assert(detectHandDrum096(silent,48000).empty());assert(detectHandDrum096({},44100).empty());assert(handDrumFrameScores096(silent,48000).empty());
     auto invalid=recogniseAt({},44100,0);for(float q:invalid)assert(q==0.f);
     // Old classes without enough independent recordings remain callable and bounded.
     for(auto inst:modelClasses)assert(recognitionThreshold(inst)>=0&&recognitionThreshold(inst)<=1);
