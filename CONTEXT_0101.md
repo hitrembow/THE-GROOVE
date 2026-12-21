@@ -61,3 +61,21 @@ precision subtract estimated stem; 65 Deep changes, 18 nonempty transferred
 patterns. These tests are arithmetic/regression only, not proof of clean
 removal, correct classification or musical quality. Six structural suites
 include new context tests and old five. Real input audio stays private.
+
+## Deep Remove follow-up validation
+The first aggressive implementation was rejected after measuring the actual
+known-stem tradeoff. It retained only about 11–15% average neighbouring
+waveform projection in the 16 clap/17 hand-drum mixed cases. Refined version
+uses short, actual per-event body evidence and target-dominance taper with
+stereo-linked gain; no whole-tail full-volume gate.
+Median target amplitude projection remaining Precision -> refined Deep:
+Clap/Snare .421 -> .224; Conga/Bongo .211 -> .085.
+Other amplitude projection retained: clap .857 -> .691; hand drums .966 ->
+.867. These are least-squares amplitude coefficients against the known target
+and other signals, not recognition precision or perceptual ratings. Deep
+still changes neighbouring instruments, and cannot guarantee inaudible
+residue. Same diagnostic used to tune the refined envelope; not blind.
+Generate warns of strongly anticorrelated overlapping one-shot segments when
+creating/transferring. It never flips polarity automatically. Editor view,
+movement and host-sync choices are persisted in host state, but loaded audio,
+edits and custom names are not yet serialized to project state.

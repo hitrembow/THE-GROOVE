@@ -83,6 +83,16 @@ std::vector<Audio> slicePattern(const Audio& a,double sr,const std::vector<Hit>&
  std::vector<Audio> out;if(!valid(a))return out;int n=int(a[0].size());for(size_t k=0;k<hits.size();++k){int start=std::clamp(hits[k].sample-int(.002*sr),0,n-1),end=k+1<hits.size()?std::clamp(hits[k+1].sample-int(.002*sr),start+1,n):n;Audio shot(a.size());for(size_t c=0;c<a.size();++c)shot[c].assign(a[c].begin()+start,a[c].begin()+end);out.push_back(std::move(shot));}return out;
 }
 Audio resampleShot(const Audio& a,double from,double to){if(!valid(a)||from<=0||to<=0)return {};if(std::abs(from-to)<.01)return a;int n=int(std::round(a[0].size()*to/from));if(n<=0||n>to*30)return {};Audio out(a.size(),std::vector<float>(n));double ratio=from/to,scale=std::max(1.,ratio);for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j){double pos=j*ratio,sum=0,w=0;int center=int(pos),radius=int(std::ceil(12*scale));for(int k=std::max(0,center-radius);k<std::min(int(a[c].size()),center+radius+1);++k){double z=(k-pos)/scale;if(std::abs(z)>12)continue;double h=(std::abs(z)<1e-8?1.:std::sin(PI*z)/(PI*z))*(.5+.5*std::cos(PI*z/12));sum+=h*a[c][k];w+=h;}out[c][j]=float(sum/std::max(.01,w));}return out;}
+bool patternPhaseRisk(const Audio& shot,double sr,double bpm,const RhythmPattern& pat){
+ if(!valid(shot)||sr<=0||bpm<=0)return false;int n=int(shot[0].size());
+ for(size_t i=0;i<pat.hits.size();++i)for(size_t j=i+1;j<pat.hits.size();++j){
+  int delta=int(std::lround((pat.hits[j].beat-pat.hits[i].beat)*60/bpm*sr));
+  if(delta<=0||delta>=n)continue;int len=std::min(n-delta,int(.030*sr));if(len<8)continue;
+  double xx=0,yy=0,xy=0;for(auto& c:shot)for(int k=0;k<len;k+=2){double a=c[k+delta]*pat.hits[i].gain,b=c[k]*pat.hits[j].gain;xx+=a*a;yy+=b*b;xy+=a*b;}
+  if(xx>1e-10&&yy>1e-10&&std::min(xx,yy)/std::max(xx,yy)>.15&&xy/std::sqrt(xx*yy)<-.55)return true;
+ }
+ return false;
+}
 Audio renderPatternBank(const std::vector<Audio>& shots,double sr,double bpm,const RhythmPattern& pat,int exactSamples){
  if(shots.empty()||!valid(shots.front())||sr<8000||bpm<40||bpm>240||pat.beats<=0||pat.beats>32)return {};
  int n=exactSamples>0?exactSamples:int(std::round(pat.beats*60/bpm*sr));if(n<1||n>sr*45)return {};size_t ch=shots.front().size();for(auto& x:shots)if(valid(x))ch=std::max(ch,x.size());Audio out(ch,std::vector<float>(n));

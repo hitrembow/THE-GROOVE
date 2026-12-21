@@ -593,17 +593,42 @@ static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparat
         auto slot=sourceSlotFor(r,e);if(slot<0)continue;
         auto reg=eventRegion(e);if(!reg.valid(n))continue;
         if(e.instrument!=Instrument::Unknown&&e.instrumentConfidence<.5f&&!e.instrumentManual)continue;
-        // Real attack/decay, not four blindly repeated quarter-note gates.
+        // A broad region is not a broad duck: measure the target estimate's
+        // actual body and decay in 4 ms cells. Use strong ducking on the
+        // attack, progressively softer recovery in a mixed tail.
         int pre=std::max(1,int(sr*.003)),first=e.sample-pre;
+        int cell=std::max(1,int(sr*.004));
         int end=reg.end;
-        // Backbeat reverberation can extend beyond the estimated region.
-        if(e.instrument==Instrument::Clap)end=std::max(end,e.sample+int(sr*.065));
-        int release=std::clamp((end-e.sample)/4,std::max(1,int(sr*.004)),std::max(1,int(sr*.028)));
+        int attackEnd=std::min(end,e.sample+int(sr*.018));
+        double maxTail=e.instrument==Instrument::Clap?.110:e.instrument==Instrument::Kick?.13:e.instrument==Instrument::HandDrum?.085:e.instrument==Instrument::Tom?.105:.055;
+        end=std::min(end,e.sample+int(sr*maxTail));
+        if(end<=e.sample)continue;
+        auto& estimate=r.stems[size_t(slot)];if(estimate.empty())continue;
+        std::vector<float> level,dominance;
+        float peak=0.f;
+        for(int p=e.sample;p<end;p+=cell){
+            double t=0,m=0;int ct=0;
+            for(size_t c=0;c<estimate.size();++c)for(int j=p;j<std::min(end,p+cell);++j){
+                double x=estimate[c][j],y=original[c][j]-x;t+=x*x;m+=y*y;++ct;}
+            float l=float(std::sqrt(t/std::max(1,ct)));peak=std::max(peak,l);
+            level.push_back(l);dominance.push_back(float(std::sqrt(t/(t+m+1e-20))));
+        }
+        if(peak<1e-7f)continue;
+        // Don't gate a whole sixteenth for a faint tail or residual leakage.
         active=true;
-        for(int j=first;j<end;++j){
+        int release=std::max(1,int(sr*.012));int gainEnd=std::min(n,end+release);
+        for(int j=first;j<gainEnd;++j){
             int ix=(j%n+n)%n;
-            float w=raised(std::min(double(j-first)/pre,double(end-j)/release));
-            envelope[ix]=std::max(envelope[ix],w);
+            double u=std::max(0.,double(j-e.sample)/cell);int q=std::min(int(level.size())-1,int(u)),next=std::min(int(level.size())-1,q+1);
+            float f=float(std::clamp(u-q,0.,1.));float rel=(level[q]*(1-f)+level[next]*f)/peak;
+            float dom=dominance[q]*(1-f)+dominance[next]*f;
+            float body=raised((rel-.07)/.30);
+            // Strongly suppress the confirmed attack; tail suppression scales
+            // with both local energy and dominance of the target estimate.
+            float hold=1.f-raised(double(j-attackEnd)/std::max(1,int(sr*.015)));
+            float strength=std::max(hold*(.65f+.35f*dom),body*(.18f+.82f*dom*dom));
+            float edge=raised(double(j-first)/pre)*raised(double(gainEnd-j)/release);
+            envelope[ix]=std::max(envelope[ix],strength*edge);
         }
     }
     if(!active)return;

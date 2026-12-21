@@ -29,6 +29,8 @@ class Processor final:public juce::AudioProcessor {
     double sourceRate=48000,hostRate=48000,cursor=0;
     bool playing=false,loopPlayback=true;
     std::atomic<double> hostTempo{0.};
+    std::atomic<int> viewPreference{0},movePreference{0};
+    std::atomic<bool> syncPreference{true};
 public:
     Processor():AudioProcessor(BusesProperties().withOutput("Output",juce::AudioChannelSet::stereo(),true)) {}
     const juce::String getName() const override{return "The Groove";}
@@ -88,8 +90,12 @@ public:
     void setCurrentProgram(int)override{}
     const juce::String getProgramName(int)override{return {};}
     void changeProgramName(int,const juce::String&)override{}
-    void getStateInformation(juce::MemoryBlock& b)override{b.reset();}
-    void setStateInformation(const void*,int)override{}
+    void savePreferences(int view,int move,bool sync){viewPreference.store(view);movePreference.store(move);syncPreference.store(sync);}
+    int preferredView()const{return viewPreference.load();}
+    int preferredMove()const{return movePreference.load();}
+    bool preferredSync()const{return syncPreference.load();}
+    void getStateInformation(juce::MemoryBlock& b)override{b.reset();juce::MemoryOutputStream o(b,false);o.writeInt(0x54473131);o.writeInt(preferredView());o.writeInt(preferredMove());o.writeBool(preferredSync());}
+    void setStateInformation(const void* data,int bytes)override{if(!data||bytes<13)return;juce::MemoryInputStream i(data,size_t(bytes),false);if(i.readInt()!=0x54473131)return;int v=i.readInt(),m=i.readInt();bool sync=i.readBool();savePreferences(std::clamp(v,0,2),std::clamp(m,0,2),sync);}
 };
 using I=groove::Instrument;
 static constexpr std::array<I,8> laneTypes={I::Kick,I::Clap,I::ClapGhost,I::HiHat,I::Shaker,I::HandDrum,I::Tom,I::Unknown};
@@ -258,7 +264,7 @@ public:
                             float mn=0,mx=0;for(auto& c:stem)for(int j=lo;j<hi;++j){float v=c[j]*groove::eventRegionWeight(reg,j)*h.gain;mn=std::min(mn,v);mx=std::max(mx,v);}
                             g.drawVerticalLine(px,half-std::min(1.f,mx)*amp,half-std::max(-1.f,mn)*amp);
                         }
-                        if(focused&&rr-l>3){g.setColour(col);g.setFont(11.f);int labelWidth=std::min(w,std::max(70,int(displayName(h).length())*7+12));int lx=std::clamp(int(l)+2,x,x+w-labelWidth);g.drawFittedText(displayName(h),lx,24,labelWidth,16,juce::Justification::centredLeft,1);}
+                        if(focused&&rr-l>3){g.setColour(col);g.setFont(11.f);int labelWidth=std::min(w,std::max(70,int(displayName(h).length())*7+12));int lx=std::clamp(int(l)+2,x,x+w-labelWidth);g.drawFittedText(displayName(h),lx,24,labelWidth,16,juce::Justification::centredLeft,1);if(int(i)==hovered&&rr-l>80){g.setColour(muted);g.drawText(juce::String((reg.end-reg.begin)*1000./sr,1)+" ms",lx,41,std::max(72,labelWidth),14,juce::Justification::centredLeft);}}
                     }
                     if(focused&&dest!=h.sample&&visible(xpos(h.sample))){g.setColour(muted.withAlpha(.55f));g.drawVerticalLine(int(xpos(h.sample)),22.f,float(22+wh));}
                 }
@@ -493,6 +499,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     juce::ToggleButton hostSync{"HOST SYNC"};
     uint64_t soloHitId=0,nextEventId=0x8000000000000000ULL;
     double lastOutputTempo=128.;
+    void rememberEditorPreferences(){proc.savePreferences(wave.viewMode,wave.smartMove?1:wave.snap?0:2,hostSync.getToggleState());}
     double outputTempo()const{double h=proc.getHostTempo();return hostSync.getToggleState()&&h>0?h:bpm.getValue();}
     bool hasEditable(I inst)const{return groove::supportsInstrument(neural,inst)||std::any_of(hits.begin(),hits.end(),[&](const auto& h){return h.instrument==inst&&groove::eventRegion(h).valid(source.empty()?0:int(source[0].size()));});}
     void pushManual(){manualUndo.push_back(hits);if(manualUndo.size()>48)manualUndo.erase(manualUndo.begin());manualRedo.clear();}
@@ -729,7 +736,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         for(size_t i=0;i<labels.size();++i)labels[i]->setVisible(labelTargets[i]->isVisible()&&labelTargets[i]!=&hitGain);resized();refresh();
     }
     void pushPattern(){if(!patternActive)return;undoHistory.push_back(rhythm);if(undoHistory.size()>60)undoHistory.erase(undoHistory.begin());redoHistory.clear();}
-    void applyPatternUndo(bool redo){if(activeTab!=2){auto& a=redo?manualRedo:manualUndo;auto& b=redo?manualUndo:manualRedo;if(a.empty())return;b.push_back(hits);hits=a.back();a.pop_back();wave.selected=-1;refresh();return;}auto& a=redo?redoHistory:undoHistory;auto& b=redo?undoHistory:redoHistory;if(a.empty())return;b.push_back(rhythm);rhythm=a.back();a.pop_back();refresh();}
+    void applyPatternUndo(bool redo){if(activeTab!=2){auto& a=redo?manualRedo:manualUndo;auto& b=redo?manualUndo:manualRedo;if(a.empty())return;b.push_back(hits);hits=a.back();a.pop_back();soloHitId=0;wave.selected=-1;refresh();return;}auto& a=redo?redoHistory:undoHistory;auto& b=redo?undoHistory:redoHistory;if(a.empty())return;b.push_back(rhythm);rhythm=a.back();a.pop_back();refresh();}
     I selectedPatternClass()const{return I(std::max(0,patternClass.getSelectedId()-1));}
     groove::Audio processCreative(){
         if(!patternActive||shots.empty())return {};
@@ -753,7 +760,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         if(patternActive)pushPattern();
         rhythm=groove::generatePattern(inst,patternBars.getSelectedId(),density.getValue()/100.,complexity.getValue()/100.,grooveAmount.getValue()/100.,++patternSeed,{},std::max(0,patternStyle.getSelectedId()-1));
         shots={source};patternActive=true;manualPattern=false;manualInstrument=inst;patternView.pattern=&rhythm;zoomControl.setValue(1,juce::sendNotificationSync);panControl.setValue(0,juce::sendNotificationSync);
-        creativeInfo.setText(laneName(inst)+" | "+juce::String(int(rhythm.hits.size()))+" hits | learned pattern",juce::dontSendNotification);refresh();
+        creativeInfo.setText(laneName(inst)+" | "+juce::String(int(rhythm.hits.size()))+" hits | learned pattern"+(groove::patternPhaseRisk(source,sr,outputTempo(),rhythm)?" | check overlap phase":""),juce::dontSendNotification);refresh();
     }
     void applyReferencePattern(){
         if(activeTab!=2||source.empty()||referenceAudio.empty()||busy()||!referenceNeural.valid)return;
@@ -764,7 +771,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         if(patternActive)pushPattern();
         rhythm=groove::fitPatternLength(p,patternBars.getSelectedId());shots={source};patternActive=true;manualPattern=false;manualInstrument=inst;patternView.pattern=&rhythm;
         zoomControl.setValue(1,juce::sendNotificationSync);panControl.setValue(0,juce::sendNotificationSync);
-        refresh();creativeInfo.setText(laneName(inst)+" | "+juce::String(int(rhythm.hits.size()))+" reference hits",juce::dontSendNotification);
+        refresh();creativeInfo.setText(laneName(inst)+" | "+juce::String(int(rhythm.hits.size()))+" reference hits"+(groove::patternPhaseRisk(source,sr,outputTempo(),rhythm)?" | check overlap phase":""),juce::dontSendNotification);
     }
     void updateSettings(){
         settings.bpm=bpm.getValue();settings.swing=swing.getValue();settings.strength=intensity.getValue();settings.humanize=human.getValue();
@@ -998,7 +1005,7 @@ public:
         wave.beginEdit=[this]{if(activeTab!=2&&validSelection()){dragBeforeMs=hits[size_t(wave.selected)].manualMs;pushManual();}};
         wave.externalDrag=[this](int i,const juce::MouseEvent& e){if(getScreenBounds().contains(e.getScreenPosition()))return false;if(i<0||i>=int(hits.size()))return false;auto f=shotWave(i);if(!manualUndo.empty()){hits=manualUndo.back();manualUndo.pop_back();wave.selected=-1;}refresh();if(!f.existsAsFile()){info.setText("No reliable hit to export",juce::dontSendNotification);return true;}juce::DragAndDropContainer::performExternalDragDropOfFiles(juce::StringArray{f.getFullPathName()},false,&wave);return true;};
         wave.duplicate=[this](int i){if(i<0||i>=int(hits.size()))return;auto h=hits[size_t(i)];if(!groove::eventRegion(h).valid(int(source.front().size()))||(kick.getToggleState()&&groove::structuralHit(h,sr,bpm.getValue())))return;pushManual();h.duplicate=true;h.eventId=nextEventId++;h.manualPosition=true;h.manualMs+=60*1000/bpm.getValue()/4;hits.push_back(h);wave.selected=int(hits.size())-1;refresh();};
-        wave.deleteHit=[this](int i){if(i<0||i>=int(hits.size()))return;pushManual();if(hits[size_t(i)].duplicate)hits.erase(hits.begin()+i);else hits[size_t(i)].deleted=true;wave.selected=-1;refresh();};
+        wave.deleteHit=[this](int i){if(i<0||i>=int(hits.size()))return;pushManual();if(soloHitId==hits[size_t(i)].eventId)soloHitId=0;if(hits[size_t(i)].duplicate)hits.erase(hits.begin()+i);else hits[size_t(i)].deleted=true;wave.selected=-1;refresh();};
         wave.resetHit=[this](int i){if(i<0||i>=int(hits.size()))return;pushManual();auto& h=hits[size_t(i)];h.manualMs=0;h.manualPosition=false;h.gain=1;h.deleted=false;h.muted=false;refresh();};
 
         wave.changed=[this]{if(activeTab==1)patternActive=false;refresh();};
@@ -1051,8 +1058,8 @@ public:
         deepBtn.onClick=[setDeep]{setDeep(true);};precisionBtn.onClick=[setDeep]{setDeep(false);};
         fullMix.onClick=[this]{soloHitId=0;monitorSolo=I::All;delta.setToggleState(false,juce::dontSendNotification);refresh();};
         showSelectedBtn.setClickingTogglesState(true);showSelectedBtn.onClick=[this]{wave.showSelected=showSelectedBtn.getToggleState();wave.laneScroll=0;wave.repaint();};
-        snapBtn.onClick=[this]{snapEdit=true;wave.snap=true;wave.smartMove=false;snapBtn.setToggleState(true,juce::dontSendNotification);freeBtn.setToggleState(false,juce::dontSendNotification);smartMoveBtn.setToggleState(false,juce::dontSendNotification);};
-        freeBtn.onClick=[this]{snapEdit=false;wave.snap=false;wave.smartMove=false;snapBtn.setToggleState(false,juce::dontSendNotification);freeBtn.setToggleState(true,juce::dontSendNotification);smartMoveBtn.setToggleState(false,juce::dontSendNotification);};snapBtn.setToggleState(true,juce::dontSendNotification);
+        snapBtn.onClick=[this]{snapEdit=true;wave.snap=true;wave.smartMove=false;snapBtn.setToggleState(true,juce::dontSendNotification);freeBtn.setToggleState(false,juce::dontSendNotification);smartMoveBtn.setToggleState(false,juce::dontSendNotification);rememberEditorPreferences();};
+        freeBtn.onClick=[this]{snapEdit=false;wave.snap=false;wave.smartMove=false;snapBtn.setToggleState(false,juce::dontSendNotification);freeBtn.setToggleState(true,juce::dontSendNotification);smartMoveBtn.setToggleState(false,juce::dontSendNotification);rememberEditorPreferences();};snapBtn.setToggleState(true,juce::dontSendNotification);
         transferBtn.onClick=[this]{applyReferencePattern();};
         addAndMakeVisible(selectedInfo);addAndMakeVisible(monitorInfo);selectedInfo.setColour(juce::Label::textColourId,lime);monitorInfo.setColour(juce::Label::textColourId,lime);
         setupSlider(hitGain,0,100,1,100,"VELOCITY","%");hitGain.setTooltip("Velocity of selected hit");deleteBtn.setButtonText("REMOVE");duplicateBtn.setButtonText("DUPLICATE");resetHitBtn.setButtonText("RESET HIT");hitGain.onDragStart=[this]{if(validSelection())pushManual();};hitGain.onValueChange=[this]{if(wave.selected>=0&&wave.selected<int(hits.size())){hits[size_t(wave.selected)].gain=float(hitGain.getValue()/100);refresh();}};
@@ -1073,10 +1080,11 @@ public:
         panControl.onValueChange=[this]{wave.pan=panControl.getValue();patternView.pan=panControl.getValue();wave.repaint();patternView.repaint();};
         fit.onClick=[this]{zoomControl.setValue(1);panControl.setValue(0);};
         wave.navigate=[this](double z,double p){zoomControl.setValue(z);panControl.setValue(p);};
-        addAndMakeVisible(hostSync);hostSync.setToggleState(true,juce::dontSendNotification);hostSync.onClick=[this]{refresh();};hostSync.setTooltip("Follow project tempo for preview and export. Source BPM remains the original grid.");
+        addAndMakeVisible(hostSync);hostSync.setToggleState(proc.preferredSync(),juce::dontSendNotification);hostSync.onClick=[this]{rememberEditorPreferences();refresh();};hostSync.setTooltip("Follow project tempo for preview and export. Source BPM remains the original grid.");
         addAndMakeVisible(hostInfo);hostInfo.setColour(juce::Label::textColourId,lime);
-        addAndMakeVisible(viewChoice);viewChoice.addItem("BOTH",1);viewChoice.addItem("WAVEFORM",2);viewChoice.addItem("LANES",3);viewChoice.setSelectedId(1);viewChoice.onChange=[this]{wave.viewMode=viewChoice.getSelectedId()-1;wave.laneScroll=0;wave.repaint();};
-        addAndMakeVisible(smartMoveBtn);smartMoveBtn.onClick=[this]{wave.smartMove=true;snapEdit=true;wave.snap=true;smartMoveBtn.setToggleState(true,juce::dontSendNotification);snapBtn.setToggleState(false,juce::dontSendNotification);freeBtn.setToggleState(false,juce::dontSendNotification);};
+        addAndMakeVisible(viewChoice);viewChoice.addItem("BOTH",1);viewChoice.addItem("WAVEFORM",2);viewChoice.addItem("LANES",3);viewChoice.setSelectedId(proc.preferredView()+1,juce::dontSendNotification);wave.viewMode=proc.preferredView();viewChoice.onChange=[this]{wave.viewMode=viewChoice.getSelectedId()-1;wave.laneScroll=0;rememberEditorPreferences();wave.repaint();};
+        addAndMakeVisible(smartMoveBtn);smartMoveBtn.onClick=[this]{wave.smartMove=true;snapEdit=true;wave.snap=true;smartMoveBtn.setToggleState(true,juce::dontSendNotification);snapBtn.setToggleState(false,juce::dontSendNotification);freeBtn.setToggleState(false,juce::dontSendNotification);rememberEditorPreferences();};
+        if(proc.preferredMove()==1)smartMoveBtn.onClick();else if(proc.preferredMove()==2)freeBtn.onClick();
         addAndMakeVisible(hitSoloBtn);hitSoloBtn.onClick=[this]{if(!validSelection())return;auto id=hits[size_t(wave.selected)].eventId;soloHitId=soloHitId==id?0:id;monitorSolo=I::All;delta.setToggleState(false,juce::dontSendNotification);refresh();};
         addAndMakeVisible(hitMuteBtn);hitMuteBtn.onClick=[this]{if(!validSelection())return;pushManual();auto& h=hits[size_t(wave.selected)];h.muted=!h.muted;refresh();};
         addAndMakeVisible(reclassChoice);reclassChoice.setTextWhenNothingSelected("RECLASSIFY");
@@ -1092,8 +1100,8 @@ public:
             swing.setValue(amounts[size_t(std::max(0,preset.getSelectedId()-1))],juce::dontSendNotification);refresh();
         };
         profile.onChange=[this]{analyse();};
-        bpm.onValueChange=[this]{if(activeTab==2){refresh();return;}bpmStatus="Manual BPM";if(!bpm.isMouseButtonDown())analyse();else refresh(false);};
-        bpm.onDragEnd=[this]{if(activeTab==2){refresh();return;}analyse();};
+        bpm.onValueChange=[this]{if(activeTab==2){refresh();return;}bpmStatus="Manual BPM";refresh(!bpm.isMouseButtonDown());};
+        bpm.onDragEnd=[this]{refresh();};
         for(auto* slider:{&swing,&intensity,&human})slider->onValueChange=[this]{refresh();};
         sense.onDragEnd=[this]{analyse();};sense.onValueChange=[this]{if(!sense.isMouseButtonDown())analyse();};
         kick.onClick=[this]{refresh();};play.onClick=[this]{refresh();proc.play();};stop.onClick=[this]{proc.stop();};

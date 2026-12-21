@@ -255,5 +255,84 @@
     "others_supported": 12,
     "deep_changed_output": 65,
     "note": "Top loops no kick; not annotated stem recognition accuracy; arithmetic and actual audio smoke tests."
+  },
+  "deep_paired_diagnostic": {
+    "initial_aggressive_rejected": {
+      "Clap/Snare": {
+        "cases": 16,
+        "precision_median": [
+          0.4206605,
+          0.8574785,
+          8.391355
+        ],
+        "deep_median": [
+          0.0144927,
+          0.1085256,
+          0.506965
+        ],
+        "metric_order": [
+          "target_projection_remaining",
+          "other_projection_retained",
+          "desired_other_error_SNR_dB"
+        ]
+      },
+      "Conga/Bongo": {
+        "cases": 17,
+        "precision_median": [
+          0.211328,
+          0.96551,
+          13.4399
+        ],
+        "deep_median": [
+          0.00534685,
+          0.150419,
+          0.77705
+        ],
+        "metric_order": [
+          "target_projection_remaining",
+          "other_projection_retained",
+          "desired_other_error_SNR_dB"
+        ]
+      }
+    },
+    "refined": {
+      "Clap/Snare": {
+        "cases": 16,
+        "precision_median": [
+          0.4206605,
+          0.8574785,
+          8.391355
+        ],
+        "deep_median": [
+          0.224209,
+          0.6907220000000001,
+          5.572145
+        ],
+        "metric_order": [
+          "target_projection_remaining",
+          "other_projection_retained",
+          "desired_other_error_SNR_dB"
+        ]
+      },
+      "Conga/Bongo": {
+        "cases": 17,
+        "precision_median": [
+          0.211328,
+          0.96551,
+          13.4399
+        ],
+        "deep_median": [
+          0.0847726,
+          0.867366,
+          8.69141
+        ],
+        "metric_order": [
+          "target_projection_remaining",
+          "other_projection_retained",
+          "desired_other_error_SNR_dB"
+        ]
+      }
+    },
+    "note": "Same 30 aligned constructed real-recording mixtures; medians of least-squares target and neighbour amplitude projection, not percent clean removal or perceptual rating. Only 16 clap/17 conga cases with both target and other energy. Rule adjusted after observing results; not independent."
   }
 }
