@@ -11,6 +11,7 @@ int main(){
     Audio silent(2,std::vector<float>(48000,0.f));
     for(int onset:{0,1000,47999}){auto p=recogniseAt(silent,48000,onset);for(float q:p)assert(std::isfinite(q)&&q==0.f);}
     for(bool transfer:{false,true}){auto q=recogniseAt093Experimental(silent,48000,0,48000,transfer);for(float x:q)assert(std::isfinite(x)&&x==0.f);auto v=recogniseAt093Experimental({},44100,0,0,transfer);for(float x:v)assert(x==0.f);}
+    for(auto v:{recogniseAt094Experimental(silent,48000,0,48000),recogniseAt094Experimental({},44100,0,0)})for(float x:v)assert(std::isfinite(x)&&x==0.f);
     auto invalid=recogniseAt({},44100,0);for(float q:invalid)assert(q==0.f);
     // Old classes without enough independent recordings remain callable and bounded.
     for(auto inst:modelClasses)assert(recognitionThreshold(inst)>=0&&recognitionThreshold(inst)<=1);

@@ -5,6 +5,7 @@
 #include "Recognition091.h"
 #include "Recognition092.h"
 #include "Recognition093.h"
+#include "Recognition094.h"
 #include <cmath>
 #include <algorithm>
 #include <complex>
@@ -111,6 +112,7 @@ RecFeatures recognitionFeatures(const Event& x){
 }
 #include "Recognition092Frontend.h"
 #include "Recognition093Frontend.h"
+#include "Recognition094Frontend.h"
 }
 float recognitionThreshold(Instrument inst){
     namespace m=real08::family;
@@ -160,6 +162,14 @@ std::array<float,17> recogniseAt093Experimental(const Audio& a,double sr,int ons
     auto wave=waveform092(a,sr,onset,end);
     if(std::none_of(wave[0].begin(),wave[0].end(),[](float v){return std::isfinite(v)&&std::abs(v)>1.e-7f;})&&std::none_of(wave[1].begin(),wave[1].end(),[](float v){return std::isfinite(v)&&std::abs(v)>1.e-7f;}))return {};
     return run093(features093(wave),transfer);
+}
+// Experimental 0.9.4 head. Default 0.9.2 recognizer remains intact.
+std::array<float,17> recogniseAt094Experimental(const Audio& a,double sr,int onset,int end){
+    if(!valid(a,sr)||onset<0||onset>=int(a[0].size()))return {};
+    end=std::min(int(a[0].size()),end>onset?end:onset+int(.48*sr));
+    auto wave=waveform092(a,sr,onset,end);
+    if(std::none_of(wave[0].begin(),wave[0].end(),[](float v){return std::isfinite(v)&&std::abs(v)>1.e-7f;})&&std::none_of(wave[1].begin(),wave[1].end(),[](float v){return std::isfinite(v)&&std::abs(v)>1.e-7f;}))return {};
+    return run094(features093(wave));
 }
 NeuralSeparation separateExperimental(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity){
     NeuralSeparation r;

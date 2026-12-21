@@ -9,6 +9,7 @@ Presence recogniseAt(const Audio&,double sr,int onset,int nextOnset=-1);
 float recognitionThreshold(Instrument);
 // Research only; 17 outputs include hat family, tambourine and hand-drum family.
 std::array<float,17> recogniseAt093Experimental(const Audio&,double sr,int onset,int end,bool transfer);
+std::array<float,17> recogniseAt094Experimental(const Audio&,double sr,int onset,int end);
 struct NeuralSeparation {
     std::array<Audio,15> stems;
     std::array<std::vector<Hit>,15> hits;
