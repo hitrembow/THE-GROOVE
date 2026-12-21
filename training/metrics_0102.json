@@ -1,0 +1,956 @@
+{
+  "version": "0.9.12 development beta",
+  "scope": "Private source corpus; real original audio only, recombined and processed for training. Test events matched one-to-one within 20 ms. Historical source partitions and duplicate PCM groups; shared historical partitions are not an independent external corpus.",
+  "training": {
+    "total_new_arrangements": 2100,
+    "pools": {
+      "source_pool_entries": {
+        "0": {
+          "Conga/Bongo": 705,
+          "Toms": 121,
+          "Clap/Snare": 138,
+          "Hats": 1513,
+          "Shaker/Tambourine": 4247,
+          "Kick": 45,
+          "Other": 16
+        },
+        "1": {
+          "Conga/Bongo": 153,
+          "Toms": 20,
+          "Clap/Snare": 21,
+          "Hats": 358,
+          "Shaker/Tambourine": 148,
+          "Kick": 10
+        },
+        "2": {
+          "Conga/Bongo": 116,
+          "Toms": 20,
+          "Clap/Snare": 29,
+          "Hats": 274,
+          "Shaker/Tambourine": 482
+        },
+        "3": {
+          "Conga/Bongo": 284,
+          "Toms": 30,
+          "Clap/Snare": 99,
+          "Hats": 834,
+          "Shaker/Tambourine": 668,
+          "Kick": 16
+        }
+      },
+      "rhythm_loops": {
+        "0": {
+          "Kick": 0,
+          "Hats": 51,
+          "Shaker/Tambourine": 162,
+          "Clap/Snare": 15,
+          "Conga/Bongo": 466,
+          "Toms": 0
+        },
+        "1": {
+          "Kick": 0,
+          "Hats": 8,
+          "Shaker/Tambourine": 6,
+          "Clap/Snare": 5,
+          "Conga/Bongo": 70,
+          "Toms": 0
+        },
+        "2": {
+          "Kick": 0,
+          "Hats": 14,
+          "Shaker/Tambourine": 7,
+          "Clap/Snare": 5,
+          "Conga/Bongo": 47,
+          "Toms": 0
+        },
+        "3": {
+          "Kick": 0,
+          "Hats": 15,
+          "Shaker/Tambourine": 14,
+          "Clap/Snare": 2,
+          "Conga/Bongo": 77,
+          "Toms": 0
+        }
+      },
+      "rhythm_bars": {
+        "0": {
+          "Conga/Bongo": 1268,
+          "Shaker/Tambourine": 364,
+          "Hats": 140,
+          "Clap/Snare": 30
+        },
+        "1": {
+          "Conga/Bongo": 216,
+          "Shaker/Tambourine": 12,
+          "Hats": 28,
+          "Clap/Snare": 11
+        },
+        "2": {
+          "Conga/Bongo": 92,
+          "Shaker/Tambourine": 38,
+          "Hats": 32,
+          "Clap/Snare": 10
+        },
+        "3": {
+          "Conga/Bongo": 226,
+          "Hats": 56,
+          "Shaker/Tambourine": 46,
+          "Clap/Snare": 4
+        }
+      },
+      "loop_derived_articulations": {
+        "0": {
+          "Hats": 1431,
+          "Shaker/Tambourine": 4243
+        },
+        "1": {
+          "Hats": 349,
+          "Shaker/Tambourine": 145
+        },
+        "2": {
+          "Hats": 270,
+          "Shaker/Tambourine": 480
+        },
+        "3": {
+          "Hats": 807,
+          "Shaker/Tambourine": 665
+        }
+      }
+    },
+    "initial": {
+      "mixes": 900,
+      "frames": 309844,
+      "mask_windows": 39600,
+      "quality": {
+        "renders": 900,
+        "mono_risk": 0
+      },
+      "used": {
+        "Kick": 45,
+        "Hats": 1513,
+        "Clap/Snare": 138,
+        "Conga/Bongo": 705,
+        "Shaker/Tambourine": 4247,
+        "Toms": 121,
+        "Other": 16
+      }
+    },
+    "hard_examples": {
+      "mixes": 420,
+      "frames": 150065,
+      "mask_windows": 18480,
+      "quality": {
+        "renders": 420,
+        "mono_risk": 0
+      },
+      "used": {
+        "Shaker/Tambourine": 2667,
+        "Clap/Snare": 138,
+        "Hats": 1513,
+        "Toms": 121,
+        "Conga/Bongo": 705,
+        "Other": 16,
+        "Kick": 45
+      }
+    },
+    "intact_loop_recombination": {
+      "mixes": 420,
+      "actual_isolated_loop_entries": {
+        "Hats": 51,
+        "Shaker/Tambourine": 162,
+        "Clap/Snare": 15,
+        "Conga/Bongo": 466
+      },
+      "used_loops": {
+        "Hats": 51,
+        "Clap/Snare": 15,
+        "Shaker/Tambourine": 137,
+        "Conga/Bongo": 227
+      },
+      "mask_windows": 20160,
+      "label_note": "source family from library folder; align by inferred or documented BPM; no manual onset annotations"
+    },
+    "context_training_mixes": 360,
+    "calibration_direct_onset_macro_f1": {
+      "initial": 0.6548551601958894,
+      "hard_refinement": 0.6728273793789811,
+      "relative_ensemble": 0.681976271455862,
+      "context": 0.6913313981381201
+    },
+    "native_mask_calibration_combined_relative_error": {
+      "before": 0.8483680486679077,
+      "after": 0.8187722265720367
+    },
+    "train_confusion": [
+      [
+        0.0,
+        0.030697880687150778,
+        0.027996294273739473,
+        0.08545155674691518,
+        0.051509884439820464,
+        0.11768878415922547
+      ],
+      [
+        0.22470098389480586,
+        0.0,
+        0.31463039961026007,
+        0.30268987243802836,
+        0.2086374204042836,
+        0.23305874393181708
+      ],
+      [
+        0.19258988724063766,
+        0.29829498506448154,
+        0.0,
+        0.26032999058179596,
+        0.18296448253932804,
+        0.201699652735479
+      ],
+      [
+        0.15839593499120122,
+        0.10840024012977376,
+        0.08921463648929695,
+        0.0,
+        0.10725798331758214,
+        0.18429532416811836
+      ],
+      [
+        0.186299334916728,
+        0.15468629175085435,
+        0.14528073719818402,
+        0.21626052238354174,
+        0.0,
+        0.2446650717065832
+      ],
+      [
+        0.24782272748838333,
+        0.10204103730527701,
+        0.08444487453131869,
+        0.26544372193113774,
+        0.1520277651340803,
+        0.0
+      ]
+    ],
+    "hard_pairs": [
+      [
+        2,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        1,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        5,
+        3
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        0,
+        5
+      ],
+      [
+        5,
+        0
+      ]
+    ]
+  },
+  "fixed_retest_after_kick_rollback": {
+    "baseline": {
+      "cases": 100,
+      "bypass_exact": 100,
+      "finite": 100,
+      "median_runtime_ms": 1223.0032999999999,
+      "family": {
+        "Kick": {
+          "event": {
+            "f1": 0.35751295336787564,
+            "precision": 0.46308724832214765,
+            "recall": 0.2911392405063291,
+            "tp": 69,
+            "fp": 80,
+            "fn": 168,
+            "median_matched_error_ms": 1.1564625850340136
+          },
+          "median_extraction_snr_db": 0.04888473835,
+          "median_stereo_correlation_error": 0.2266890171,
+          "negative_loops_with_markers": 5
+        },
+        "Hats": {
+          "event": {
+            "f1": 0.27488151658767773,
+            "precision": 0.4933837429111531,
+            "recall": 0.1905109489051095,
+            "tp": 261,
+            "fp": 268,
+            "fn": 1109,
+            "median_matched_error_ms": 2.811791383219955
+          },
+          "median_extraction_snr_db": 0.464088082,
+          "median_stereo_correlation_error": 0.137270708,
+          "negative_loops_with_markers": 32
+        },
+        "Shaker/Tambourine": {
+          "event": {
+            "f1": 0.41816693944353517,
+            "precision": 0.5627753303964758,
+            "recall": 0.3326822916666667,
+            "tp": 511,
+            "fp": 397,
+            "fn": 1025,
+            "median_matched_error_ms": 2.925170068027211
+          },
+          "median_extraction_snr_db": 1.10129947,
+          "median_stereo_correlation_error": 0.09890171310000001,
+          "negative_loops_with_markers": 15
+        },
+        "Clap/Snare": {
+          "event": {
+            "f1": 0.3582554517133956,
+            "precision": 0.2926208651399491,
+            "recall": 0.46184738955823296,
+            "tp": 115,
+            "fp": 278,
+            "fn": 134,
+            "median_matched_error_ms": 1.383219954648526
+          },
+          "median_extraction_snr_db": 3.04679144,
+          "median_stereo_correlation_error": 0.12046224,
+          "negative_loops_with_markers": 11
+        },
+        "Conga/Bongo": {
+          "event": {
+            "f1": 0.4589447393068998,
+            "precision": 0.7020057306590258,
+            "recall": 0.3409090909090909,
+            "tp": 735,
+            "fp": 312,
+            "fn": 1421,
+            "median_matched_error_ms": 1.7687074829931972
+          },
+          "median_extraction_snr_db": 4.72710096,
+          "median_stereo_correlation_error": 0.01494791725,
+          "negative_loops_with_markers": 26
+        },
+        "Toms": {
+          "event": {
+            "f1": 0.4335483870967742,
+            "precision": 0.4883720930232558,
+            "recall": 0.38979118329466356,
+            "tp": 168,
+            "fp": 176,
+            "fn": 263,
+            "median_matched_error_ms": 1.6326530612244898
+          },
+          "median_extraction_snr_db": 3.94422993,
+          "median_stereo_correlation_error": 0.0267251129,
+          "negative_loops_with_markers": 16
+        }
+      },
+      "macro_f1": 0.38355166458602635,
+      "macro_extraction_snr_db": 2.2220657700583333
+    },
+    "candidate_mode12": {
+      "cases": 100,
+      "bypass_exact": 100,
+      "finite": 100,
+      "median_runtime_ms": 2078.413175,
+      "family": {
+        "Kick": {
+          "event": {
+            "f1": 0.35751295336787564,
+            "precision": 0.46308724832214765,
+            "recall": 0.2911392405063291,
+            "tp": 69,
+            "fp": 80,
+            "fn": 168,
+            "median_matched_error_ms": 1.1564625850340136
+          },
+          "median_extraction_snr_db": 0.04888473835,
+          "median_stereo_correlation_error": 0.2266890171,
+          "negative_loops_with_markers": 5
+        },
+        "Hats": {
+          "event": {
+            "f1": 0.49717849717849716,
+            "precision": 0.41912869303955935,
+            "recall": 0.6109489051094891,
+            "tp": 837,
+            "fp": 1160,
+            "fn": 533,
+            "median_matched_error_ms": 3.0385487528344672
+          },
+          "median_extraction_snr_db": 0.875133322,
+          "median_stereo_correlation_error": 0.11489274,
+          "negative_loops_with_markers": 36
+        },
+        "Shaker/Tambourine": {
+          "event": {
+            "f1": 0.5944919278252612,
+            "precision": 0.5785582255083179,
+            "recall": 0.611328125,
+            "tp": 939,
+            "fp": 684,
+            "fn": 597,
+            "median_matched_error_ms": 2.199546485260771
+          },
+          "median_extraction_snr_db": 4.2393624899999995,
+          "median_stereo_correlation_error": 0.0564299992,
+          "negative_loops_with_markers": 15
+        },
+        "Clap/Snare": {
+          "event": {
+            "f1": 0.38904109589041097,
+            "precision": 0.29521829521829523,
+            "recall": 0.570281124497992,
+            "tp": 142,
+            "fp": 339,
+            "fn": 107,
+            "median_matched_error_ms": 1.8594104308390023
+          },
+          "median_extraction_snr_db": 3.43402847,
+          "median_stereo_correlation_error": 0.102427504,
+          "negative_loops_with_markers": 11
+        },
+        "Conga/Bongo": {
+          "event": {
+            "f1": 0.7011273027220236,
+            "precision": 0.8609047940580689,
+            "recall": 0.5913729128014842,
+            "tp": 1275,
+            "fp": 206,
+            "fn": 881,
+            "median_matched_error_ms": 1.836734693877551
+          },
+          "median_extraction_snr_db": 5.198560145,
+          "median_stereo_correlation_error": 0.0191667613,
+          "negative_loops_with_markers": 5
+        },
+        "Toms": {
+          "event": {
+            "f1": 0.4357976653696498,
+            "precision": 0.49411764705882355,
+            "recall": 0.38979118329466356,
+            "tp": 168,
+            "fp": 172,
+            "fn": 263,
+            "median_matched_error_ms": 1.6326530612244898
+          },
+          "median_extraction_snr_db": 3.94422993,
+          "median_stereo_correlation_error": 0.0267251129,
+          "negative_loops_with_markers": 16
+        }
+      },
+      "macro_f1": 0.4958582403922864,
+      "macro_extraction_snr_db": 2.956699849225
+    }
+  },
+  "fresh_recombinations_same_reserved_sources": {
+    "baseline": {
+      "cases": 48,
+      "bypass_exact": 48,
+      "finite": 48,
+      "median_runtime_ms": 1621.17681,
+      "family": {
+        "Kick": {
+          "event": {
+            "f1": 0.36,
+            "precision": 0.45,
+            "recall": 0.3,
+            "tp": 27,
+            "fp": 33,
+            "fn": 63,
+            "median_matched_error_ms": 0.8390022675736961
+          },
+          "median_extraction_snr_db": 0.731530917,
+          "median_stereo_correlation_error": 0.00500324151,
+          "negative_loops_with_markers": 0
+        },
+        "Hats": {
+          "event": {
+            "f1": 0.31106679960119643,
+            "precision": 0.5397923875432526,
+            "recall": 0.2184873949579832,
+            "tp": 156,
+            "fp": 133,
+            "fn": 558,
+            "median_matched_error_ms": 1.689342403628118
+          },
+          "median_extraction_snr_db": 0.962027582,
+          "median_stereo_correlation_error": 0.121611048,
+          "negative_loops_with_markers": 13
+        },
+        "Shaker/Tambourine": {
+          "event": {
+            "f1": 0.4046242774566474,
+            "precision": 0.580568720379147,
+            "recall": 0.3105196451204056,
+            "tp": 245,
+            "fp": 177,
+            "fn": 544,
+            "median_matched_error_ms": 3.310657596371882
+          },
+          "median_extraction_snr_db": 0.945989495,
+          "median_stereo_correlation_error": 0.126705857,
+          "negative_loops_with_markers": 5
+        },
+        "Clap/Snare": {
+          "event": {
+            "f1": 0.367816091954023,
+            "precision": 0.2553191489361702,
+            "recall": 0.6575342465753424,
+            "tp": 48,
+            "fp": 140,
+            "fn": 25,
+            "median_matched_error_ms": 1.235827664399093
+          },
+          "median_extraction_snr_db": 2.70523465,
+          "median_stereo_correlation_error": 0.110709207,
+          "negative_loops_with_markers": 4
+        },
+        "Conga/Bongo": {
+          "event": {
+            "f1": 0.4490049751243781,
+            "precision": 0.6735074626865671,
+            "recall": 0.33675373134328357,
+            "tp": 361,
+            "fp": 175,
+            "fn": 711,
+            "median_matched_error_ms": 1.5873015873015872
+          },
+          "median_extraction_snr_db": 3.66773701,
+          "median_stereo_correlation_error": 0.0240714749,
+          "negative_loops_with_markers": 9
+        },
+        "Toms": {
+          "event": {
+            "f1": 0.45,
+            "precision": 0.4918032786885246,
+            "recall": 0.4147465437788018,
+            "tp": 90,
+            "fp": 93,
+            "fn": 127,
+            "median_matched_error_ms": 2.165532879818594
+          },
+          "median_extraction_snr_db": 4.7752571249999995,
+          "median_stereo_correlation_error": 0.0276456954,
+          "negative_loops_with_markers": 6
+        }
+      },
+      "macro_f1": 0.3904186906893741,
+      "macro_extraction_snr_db": 2.2979627965
+    },
+    "candidate_mode12": {
+      "cases": 48,
+      "bypass_exact": 48,
+      "finite": 48,
+      "median_runtime_ms": 1559.74151,
+      "family": {
+        "Kick": {
+          "event": {
+            "f1": 0.36,
+            "precision": 0.45,
+            "recall": 0.3,
+            "tp": 27,
+            "fp": 33,
+            "fn": 63,
+            "median_matched_error_ms": 0.8390022675736961
+          },
+          "median_extraction_snr_db": 0.731530917,
+          "median_stereo_correlation_error": 0.00500324151,
+          "negative_loops_with_markers": 0
+        },
+        "Hats": {
+          "event": {
+            "f1": 0.5486827033218786,
+            "precision": 0.4641472868217054,
+            "recall": 0.6708683473389355,
+            "tp": 479,
+            "fp": 553,
+            "fn": 235,
+            "median_matched_error_ms": 2.834467120181406
+          },
+          "median_extraction_snr_db": 2.08145058,
+          "median_stereo_correlation_error": 0.143635471,
+          "negative_loops_with_markers": 15
+        },
+        "Shaker/Tambourine": {
+          "event": {
+            "f1": 0.6022443890274314,
+            "precision": 0.592638036809816,
+            "recall": 0.6121673003802282,
+            "tp": 483,
+            "fp": 332,
+            "fn": 306,
+            "median_matched_error_ms": 2.6984126984126986
+          },
+          "median_extraction_snr_db": 2.42541631,
+          "median_stereo_correlation_error": 0.0496117987,
+          "negative_loops_with_markers": 5
+        },
+        "Clap/Snare": {
+          "event": {
+            "f1": 0.5238095238095238,
+            "precision": 0.40145985401459855,
+            "recall": 0.7534246575342466,
+            "tp": 55,
+            "fp": 82,
+            "fn": 18,
+            "median_matched_error_ms": 1.836734693877551
+          },
+          "median_extraction_snr_db": 2.8744047,
+          "median_stereo_correlation_error": 0.0785859712,
+          "negative_loops_with_markers": 4
+        },
+        "Conga/Bongo": {
+          "event": {
+            "f1": 0.7086956521739131,
+            "precision": 0.8489583333333334,
+            "recall": 0.6082089552238806,
+            "tp": 652,
+            "fp": 116,
+            "fn": 420,
+            "median_matched_error_ms": 2.018140589569161
+          },
+          "median_extraction_snr_db": 4.3967196,
+          "median_stereo_correlation_error": 0.0252323873,
+          "negative_loops_with_markers": 1
+        },
+        "Toms": {
+          "event": {
+            "f1": 0.4472361809045226,
+            "precision": 0.49171270718232046,
+            "recall": 0.41013824884792627,
+            "tp": 89,
+            "fp": 92,
+            "fn": 128,
+            "median_matched_error_ms": 2.1541950113378685
+          },
+          "median_extraction_snr_db": 4.7752571249999995,
+          "median_stereo_correlation_error": 0.0276456954,
+          "negative_loops_with_markers": 6
+        }
+      },
+      "macro_f1": 0.5317780748728783,
+      "macro_extraction_snr_db": 2.8807965386666665
+    }
+  },
+  "intact_loop_recombinations": {
+    "baseline": {
+      "cases": 60,
+      "bypass_exact": 60,
+      "finite": 60,
+      "median_runtime_ms": 1401.67852,
+      "family": {
+        "Kick": {
+          "median_extraction_snr_db": 0.0,
+          "median_stereo_correlation_error": 1.0,
+          "negative_loops_with_markers": 2
+        },
+        "Hats": {
+          "median_extraction_snr_db": 0.662517832,
+          "median_stereo_correlation_error": 0.0961838742,
+          "negative_loops_with_markers": 3
+        },
+        "Shaker/Tambourine": {
+          "median_extraction_snr_db": 0.290152437,
+          "median_stereo_correlation_error": 0.132228818,
+          "negative_loops_with_markers": 5
+        },
+        "Clap/Snare": {
+          "median_extraction_snr_db": 3.2762465450000002,
+          "median_stereo_correlation_error": 0.030522615750000003,
+          "negative_loops_with_markers": 0
+        },
+        "Conga/Bongo": {
+          "median_extraction_snr_db": 5.49985604,
+          "median_stereo_correlation_error": 0.00596010664,
+          "negative_loops_with_markers": 0
+        },
+        "Toms": {
+          "median_extraction_snr_db": 0.0,
+          "median_stereo_correlation_error": 0.0902300027,
+          "negative_loops_with_markers": 3
+        }
+      },
+      "note": "Intact isolated loop stems and known shot overlays; no annotated onsets. SNR and stereo correlation only.",
+      "macro_extraction_snr_db": 1.621462142333333
+    },
+    "candidate_mode12": {
+      "cases": 60,
+      "bypass_exact": 60,
+      "finite": 60,
+      "median_runtime_ms": 3019.2089050000004,
+      "family": {
+        "Kick": {
+          "median_extraction_snr_db": 0.0,
+          "median_stereo_correlation_error": 1.0,
+          "negative_loops_with_markers": 2
+        },
+        "Hats": {
+          "median_extraction_snr_db": 1.87156175,
+          "median_stereo_correlation_error": 0.0956347311,
+          "negative_loops_with_markers": 5
+        },
+        "Shaker/Tambourine": {
+          "median_extraction_snr_db": 1.34510817,
+          "median_stereo_correlation_error": 0.2729124245,
+          "negative_loops_with_markers": 5
+        },
+        "Clap/Snare": {
+          "median_extraction_snr_db": 3.3873338200000003,
+          "median_stereo_correlation_error": 0.0336233843,
+          "negative_loops_with_markers": 0
+        },
+        "Conga/Bongo": {
+          "median_extraction_snr_db": 5.37360419,
+          "median_stereo_correlation_error": 0.00369641321,
+          "negative_loops_with_markers": 0
+        },
+        "Toms": {
+          "median_extraction_snr_db": 0.0,
+          "median_stereo_correlation_error": 0.0902300027,
+          "negative_loops_with_markers": 3
+        }
+      },
+      "note": "Intact isolated loop stems and known shot overlays; no annotated onsets. SNR and stereo correlation only.",
+      "macro_extraction_snr_db": 1.9962679883333336
+    }
+  },
+  "unmodified_kick_free_top_loops": {
+    "original_loops": 45,
+    "legacy_gate_positive": 1,
+    "legacy_with_false_kick": 1,
+    "candidate_with_false_kick": 1,
+    "exact_bypass": 45,
+    "finite": 45,
+    "note": "User-confirmed kick-free original top loops, no other instrument labels or stem truth."
+  },
+  "removal": {
+    "baseline": {
+      "metric_order": [
+        "target_amplitude_projection_remaining",
+        "other_amplitude_projection_retained",
+        "other_error_snr_db"
+      ],
+      "families": {
+        "Kick": {
+          "cases": 21,
+          "precision": [
+            1.0,
+            1.0,
+            9.01494
+          ],
+          "deep": [
+            1.0,
+            1.0,
+            9.01494
+          ]
+        },
+        "Hats": {
+          "cases": 18,
+          "precision": [
+            0.8605754999999999,
+            0.990028,
+            10.040355
+          ],
+          "deep": [
+            0.6961085,
+            0.9207705,
+            8.35531
+          ]
+        },
+        "Shaker/Tambourine": {
+          "cases": 20,
+          "precision": [
+            0.8404355,
+            0.995443,
+            5.789135
+          ],
+          "deep": [
+            0.45307949999999997,
+            0.873518,
+            6.21045
+          ]
+        },
+        "Clap/Snare": {
+          "cases": 21,
+          "precision": [
+            0.428831,
+            0.905886,
+            8.03209
+          ],
+          "deep": [
+            0.302075,
+            0.843825,
+            7.00857
+          ]
+        },
+        "Conga/Bongo": {
+          "cases": 20,
+          "precision": [
+            0.32605850000000003,
+            0.9656199999999999,
+            10.804950000000002
+          ],
+          "deep": [
+            0.1961255,
+            0.8044425,
+            7.5010200000000005
+          ]
+        },
+        "Toms": {
+          "cases": 21,
+          "precision": [
+            0.383599,
+            0.957662,
+            8.76543
+          ],
+          "deep": [
+            0.281061,
+            0.885804,
+            7.63766
+          ]
+        }
+      }
+    },
+    "candidate_mode12": {
+      "metric_order": [
+        "target_amplitude_projection_remaining",
+        "other_amplitude_projection_retained",
+        "other_error_snr_db"
+      ],
+      "families": {
+        "Kick": {
+          "cases": 21,
+          "precision": [
+            1.0,
+            1.0,
+            9.01494
+          ],
+          "deep": [
+            1.0,
+            1.0,
+            9.01494
+          ]
+        },
+        "Hats": {
+          "cases": 18,
+          "precision": [
+            0.7414155,
+            0.9755745,
+            9.529415
+          ],
+          "deep": [
+            0.34742649999999997,
+            0.8354685,
+            6.615755
+          ]
+        },
+        "Shaker/Tambourine": {
+          "cases": 20,
+          "precision": [
+            0.5334065,
+            0.984453,
+            7.13516
+          ],
+          "deep": [
+            0.3509365,
+            0.8429295,
+            6.650635
+          ]
+        },
+        "Clap/Snare": {
+          "cases": 21,
+          "precision": [
+            0.433545,
+            0.912439,
+            8.10861
+          ],
+          "deep": [
+            0.22747,
+            0.763127,
+            5.94023
+          ]
+        },
+        "Conga/Bongo": {
+          "cases": 20,
+          "precision": [
+            0.2776385,
+            0.9607049999999999,
+            11.36965
+          ],
+          "deep": [
+            0.1595385,
+            0.6936415,
+            6.677495
+          ]
+        },
+        "Toms": {
+          "cases": 21,
+          "precision": [
+            0.383599,
+            0.957662,
+            8.76543
+          ],
+          "deep": [
+            0.275476,
+            0.88386,
+            7.63766
+          ]
+        }
+      }
+    }
+  },
+  "functional_checks": {
+    "cases": 12,
+    "exact_bypass": 12,
+    "finite_and_correct_transfer_length": 12,
+    "grid_locks": 12,
+    "unique_event_ids": 12,
+    "explicit_no_kick": 12,
+    "remove_checks": 58,
+    "max_remove_error": 0,
+    "transfers": 10,
+    "others_supported": 12,
+    "deep_changed_output": 57,
+    "note": "Top loops no kick; not annotated stem recognition accuracy; arithmetic and actual audio smoke tests."
+  },
+  "candidate_selection": "Mode 11 rolled back kick mask and detector after fixed test exposed regression. Mode12 fixed-set scores are retest, not blind. Fresh 48 arrangements produced after selection, from same reserved sources; no further tuning.",
+  "limitations": [
+    "95% target not reached; precision is not recall or F1.",
+    "The natural top loop set has no per-event or per-stem labels besides absence of kick.",
+    "Kick detection and mask remain legacy; one of 45 real top loops still falsely triggers it in Auto. Kick removal subset not effective.",
+    "Deep attenuation may attenuate neighbours; no guaranteed perfect stereo preservation.",
+    "Hat false positive events and conga false negatives remain.",
+    "No independent paired real multitrack original dataset; isolated loops aligned using inferred or documented BPM.",
+    "No online learning or upload of plugin sessions. Training-only hard-example recombination; no new random Generate feature."
+  ]
+}

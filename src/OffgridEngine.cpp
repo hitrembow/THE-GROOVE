@@ -14,6 +14,11 @@
 #include "Kick098.h"
 #include "Family099.h"
 #include "Family0101.h"
+#include "AdaptiveOnset0102.h"
+#include "AdaptiveMask0102.h"
+#include "AdaptiveRelative0102.h"
+#include "AdaptiveNative0102.h"
+#include "AdaptiveContext0102.h"
 #include <cmath>
 #include <algorithm>
 #include <complex>
@@ -112,6 +117,38 @@ FamilyMask predictFamily0101(const std::vector<Features>& f,int t){
     for(int i=0;i<m::J;++i){float q=std::max(0.f,z[i])*m::w3scale[0];for(int j=0;j<m::O;++j)v[j]+=q*m::w3[i*m::O+j];}
     FamilyMask r{};for(int b=0;b<B;++b){auto q=v.begin()+b*7;float mx=*std::max_element(q,q+7),sum=0;for(int k=0;k<7;++k)sum+=(r[b][k]=std::exp(q[k]-mx));for(auto& x:r[b])x/=sum;}return r;
 }
+FamilyMask predictFamily0102(const std::vector<Features>& f,int t){
+    namespace m=adaptive_mask0102;
+    constexpr int ctx[5]={-4,-1,0,1,4};
+    std::array<float,m::D> x{};float maxe=1.e-12f;
+    for(int k=0;k<5;++k)maxe=std::max(maxe,f[size_t(std::clamp(t+ctx[k],0,int(f.size())-1))][B]);
+    for(int k=0;k<5;++k){const auto& a=f[size_t(std::clamp(t+ctx[k],0,int(f.size())-1))];
+        std::copy(a.begin(),a.begin()+B,x.begin()+k*(B+1));
+        x[k*(B+1)+B]=std::log(std::max(a[B]/maxe,1.e-7f));
+    }
+    std::array<float,m::K> h{};std::array<float,m::J> z{};std::array<float,m::O> v{};
+    std::copy(m::b1,m::b1+m::K,h.begin());std::copy(m::b2,m::b2+m::J,z.begin());std::copy(m::b3,m::b3+m::O,v.begin());
+    for(int i=0;i<m::D;++i){float q=(x[i]-m::mean[i])/m::scale[i]*m::w1scale[0];for(int j=0;j<m::K;++j)h[j]+=q*m::w1[i*m::K+j];}
+    for(int i=0;i<m::K;++i){float q=std::max(0.f,h[i])*m::w2scale[0];for(int j=0;j<m::J;++j)z[j]+=q*m::w2[i*m::J+j];}
+    for(int i=0;i<m::J;++i){float q=std::max(0.f,z[i])*m::w3scale[0];for(int j=0;j<m::O;++j)v[j]+=q*m::w3[i*m::O+j];}
+    FamilyMask r{};for(int b=0;b<B;++b){auto q=v.begin()+b*7;float mx=*std::max_element(q,q+7),sum=0;for(int k=0;k<7;++k)sum+=(r[b][k]=std::exp(q[k]-mx));for(auto& x:r[b])x/=sum;}return r;
+}
+FamilyMask predictFamilyNative0102(const std::vector<Features>& f,int t){
+    namespace m=adaptive_native0102;
+    constexpr int ctx[5]={-4,-1,0,1,4};
+    std::array<float,m::D> x{};float maxe=1.e-12f;
+    for(int k=0;k<5;++k)maxe=std::max(maxe,f[size_t(std::clamp(t+ctx[k],0,int(f.size())-1))][B]);
+    for(int k=0;k<5;++k){const auto& a=f[size_t(std::clamp(t+ctx[k],0,int(f.size())-1))];
+        std::copy(a.begin(),a.begin()+B,x.begin()+k*(B+1));
+        x[k*(B+1)+B]=std::log(std::max(a[B]/maxe,1.e-7f));
+    }
+    std::array<float,m::K> h{};std::array<float,m::J> z{};std::array<float,m::O> v{};
+    std::copy(m::b1,m::b1+m::K,h.begin());std::copy(m::b2,m::b2+m::J,z.begin());std::copy(m::b3,m::b3+m::O,v.begin());
+    for(int i=0;i<m::D;++i){float q=(x[i]-m::mean[i])/m::scale[i]*m::w1scale[0];for(int j=0;j<m::K;++j)h[j]+=q*m::w1[i*m::K+j];}
+    for(int i=0;i<m::K;++i){float q=std::max(0.f,h[i])*m::w2scale[0];for(int j=0;j<m::J;++j)z[j]+=q*m::w2[i*m::J+j];}
+    for(int i=0;i<m::J;++i){float q=std::max(0.f,z[i])*m::w3scale[0];for(int j=0;j<m::O;++j)v[j]+=q*m::w3[i*m::O+j];}
+    FamilyMask r{};for(int b=0;b<B;++b){auto q=v.begin()+b*7;float mx=*std::max_element(q,q+7),sum=0;for(int k=0;k<7;++k)sum+=(r[b][k]=std::exp(q[k]-mx));for(auto& x:r[b])x/=sum;}return r;
+}
 Mask hybridFamily099(const std::vector<Features>& f,int t){
     auto old=predict(f,t);auto fam=predictFamily0101(f,t);Mask result{};
     // Keep fine-grained legacy hats/kick. Replace only grouped target evidence
@@ -129,6 +166,28 @@ Mask hybridFamily099(const std::vector<Features>& f,int t){
         float reserved=r[0]+r[1]+r[2]+r[9];float other=r[3]+r[4]+r[6]+r[10];
         float budget=std::max(0.f,1.f-reserved);
         if(other>budget&&other>0)for(int k:{3,4,6,10})r[k]*=budget/other;
+    }
+    return result;
+}
+// New grouped head trained on known, rhythmically arranged recorded sources.
+Mask hybridAdaptive0102(const std::vector<Features>& f,int t,int mode){
+    auto old=hybridFamily099(f,t);auto fam=predictFamily0102(f,t);
+    if(mode>=7){auto native=predictFamilyNative0102(f,t);for(int b=0;b<B;++b)for(int k=0;k<7;++k)fam[b][k]=.55f*fam[b][k]+.45f*native[b][k];}
+    Mask result{};
+    for(int b=0;b<B;++b){
+        auto& q=old[b];auto& r=result[b];auto& m=fam[b];
+        float blend=mode==3?.92f:.72f;
+        r[2]=(1-blend)*(q[0]+q[1]+q[2])+blend*m[1];
+        r[3]=(1-blend)*q[3]+blend*m[2];
+        r[4]=(1-blend)*q[4]+blend*m[3];
+        r[6]=(1-blend)*q[6]+blend*m[4];
+        r[9]=mode>=12?q[9]:.65f*q[9]+.35f*m[0];
+        r[10]=mode>=10?q[10]:(1-blend)*q[10]+blend*m[5];
+        float total=r[2]+r[3]+r[4]+r[6]+r[9]+r[10];
+        if(total>1){
+            if(mode>=12){float reserved=r[9]+r[10],free=std::max(1.e-12f,total-reserved),budget=std::max(0.f,1.f-reserved);for(int k:{2,3,4,6})r[k]*=budget/free;}
+            else for(int k:{2,3,4,6,9,10})r[k]/=total;
+        }
     }
     return result;
 }
@@ -180,6 +239,7 @@ RecFeatures recognitionFeatures(const Event& x){
 #include "HandDrum096Frontend.h"
 #include "HandDrum097Frontend.h"
 #include "Kick098Frontend.h"
+#include "AdaptiveOnset0102Frontend.h"
 }
 float recognitionThreshold(Instrument inst){
     namespace m=real08::family;
@@ -277,7 +337,7 @@ KickEvidence098 analyseKickPresence099(const Audio& a,double sr){
     for(int t:chosen)if(t*H<n)result.samples.push_back(t*H);std::sort(result.samples.begin(),result.samples.end());
     result.allow=result.maxScore>=.80f||chosen.size()>=2;return result;
 }
-NeuralSeparation separateExperimental(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity,bool familyCandidate){
+NeuralSeparation separateExperimental(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity,bool familyCandidate,int adaptiveMode){
     NeuralSeparation r;
     // 0.8 mask frontend is calibrated at 44.1 kHz. Limit this beta to
     // conventional loop rates until the high-rate multiresolution path is validated.
@@ -290,7 +350,7 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
     std::vector<float> norm(size_t(n),0.f);std::vector<Spectrum> s(a.size());Spectrum tmp;
     for(int t=0;t<count;++t){
         if(progress&&t%8==0&&!progress(.12f+.73f*t/count))return {};
-        features(a,t*H,bands,&s);auto p=familyCandidate?hybridFamily099(f,t):predict(f,t);
+        features(a,t*H,bands,&s);auto p=adaptiveMode>=2?hybridAdaptive0102(f,t,adaptiveMode):familyCandidate?hybridFamily099(f,t):predict(f,t);
         // Sharpen only unambiguous spectral bins, never force a winner when
         // competing real instruments share the frequency band.
         for(int b=0;b<B;++b){
@@ -306,6 +366,7 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
         for(int k=0;k<C;++k){
             if((k==9&&!allowKick)||(familyCandidate&&(k==5||k==7||k==8||k>=11)))continue;
             bool rare=k>=12;float floor=rare?.57f:.22f,full=rare?.90f:.48f;
+            if(adaptiveMode>=2&&!rare&&k!=9&&!(adaptiveMode>=10&&k==10)){floor=adaptiveMode==3?.055f:.12f;full=adaptiveMode==3?.22f:.38f;}
             std::array<float,B> m{};
             for(int b=0;b<B;++b)m[b]=p[b][k]*std::clamp((p[b][k]-floor)/(full-floor),0.f,1.f);
             for(size_t c=0;c<a.size();++c){
@@ -376,6 +437,41 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
     }
     r.valid=true;if(progress)progress(1);return r;
 }
+// Research candidate: a prediction only creates an editable event where the
+// estimated source has measured energy. No kick override or synthetic audio.
+NeuralSeparation separateAdaptive0102(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity,int mode){
+    auto r=separateExperimental(a,sr,progress?std::function<bool(float)>([&](float f){return progress(.85f*f);}):std::function<bool(float)>(),allowKick,sensitivity,true,mode);
+    if(!r.valid||!valid(a,sr))return r;
+    if(progress&&!progress(.85f))return {};
+    auto p=denseAdaptive0102(a,sr,mode>=6,mode>=9,mode>=11);if(progress&&!progress(.96f))return {};
+    if(p.empty()){if(progress)progress(1);return r;}
+    int n=int(a[0].size());Audio zero(a.size(),std::vector<float>(n));
+    constexpr std::array<int,6> dest{9,2,3,4,6,10};
+    for(int k=0;k<6;++k){
+        int d=dest[k];if(mode>=12&&k==0)continue;
+        if(mode>=10&&k==5){
+            auto& legacy=r.hits[d];legacy.erase(std::remove_if(legacy.begin(),legacy.end(),[&](const Hit& h){auto f=instrumentFeatures(r.stems[d],sr,h.sample);return h.instrumentConfidence<.65f||f[8]>std::log10(280.)||f[18]<std::log10(.62)||f[13]<-2.2;}),legacy.end());r.supported[d]=!legacy.empty();continue;
+        }auto stem=r.stems[d];auto legacy=r.hits[d];
+        auto merge=[&](int j){for(size_t c=0;c<a.size();++c)for(int i=0;i<n;++i)stem[c][i]+=r.stems[j][c][i];
+            legacy.insert(legacy.end(),r.hits[j].begin(),r.hits[j].end());r.stems[j]=zero;r.hits[j].clear();r.supported[j]=false;r.energyRatio[j]=0;};
+        if(k==1){merge(0);merge(1);}else if(k==3)merge(5);else if(k==4)merge(7);
+        std::vector<Hit> out;
+        if(k!=0||allowKick)for(auto h:adaptiveHits0102(p,k,n,sr,mode>=6,mode>=9,mode>=11,sensitivity)){
+            double e=0,m=0;int lo=std::max(0,h.sample-int(.003*sr));int hi=std::min(n,h.sample+int(.035*sr));
+            for(size_t c=0;c<a.size();++c)for(int i=lo;i<hi;++i){e+=double(stem[c][i])*stem[c][i];m+=double(a[c][i])*a[c][i];}
+            if(e<1e-12||e/(m+1e-15)<.0015)continue;
+            h.instrument=modelClasses[d];h.classPresence[d]=h.instrumentConfidence;
+            // Keep grid protection inferred by the old hat subtype where known;
+            // grouped hats on the beat/offbeat remain protected separately.
+            for(auto& q:legacy)if(std::abs(q.sample-h.sample)<.022*sr){h.intrinsicGridLock|=q.intrinsicGridLock||q.instrument==Instrument::OpenHat;}
+            out.push_back(h);
+        }
+        // Mode 4 is a conservative fallback; evaluated independently.
+        if(mode==4&&out.empty()&&!legacy.empty()&&(k!=0||allowKick))out=legacy;
+        r.stems[d]=std::move(stem);r.hits[d]=std::move(out);r.supported[d]=!r.hits[d].empty();
+    }
+    r.adaptive=true;r.adaptiveMode=mode;if(progress&&!progress(1))return {};return r;
+}
 // Experimental adapter: combine only stems already supported by the separation
 // engine. No extra spectral energy is taken from other tracks or the residual.
 static NeuralSeparation groupHandDrumStems(const Audio& source,double sr,NeuralSeparation r,bool candidate097){
@@ -436,7 +532,7 @@ NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,Neur
             }
         }
         for(int k:ids)clear(k);
-        buildEventRegions(a,sr,hits);
+        buildEventRegions(a,sr,hits,!r.adaptive||((r.adaptiveMode==9||r.adaptiveMode==10)&&inst==Instrument::Clap),r.adaptiveMode>=11&&inst==Instrument::Clap);
         if(!hits.empty()){r.stems[dest]=std::move(a);r.hits[dest]=std::move(hits);r.supported[dest]=true;}
     };
     combine({0,1,2},2,Instrument::HiHat);
@@ -489,13 +585,13 @@ NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,Neur
     // Only clearly low, body-bearing toms are exposed. Uncertain tom energy
     // stays in residual, not relabelled as a hand drum.
     if(r.supported[10]){
-        buildEventRegions(r.stems[10],sr,r.hits[10]);
+        buildEventRegions(r.stems[10],sr,r.hits[10],!r.adaptive||r.adaptiveMode>=10);
         auto& hits=r.hits[10];hits.erase(std::remove_if(hits.begin(),hits.end(),[&](const Hit& h){
             auto f=instrumentFeatures(r.stems[10],sr,h.sample);
-            return h.instrumentConfidence<.65f||f[8]>std::log10(280.)||f[18]<std::log10(.62)||f[13]<-2.2;
+            return !r.adaptive&&(h.instrumentConfidence<.65f||f[8]>std::log10(280.)||f[18]<std::log10(.62)||f[13]<-2.2);
         }),hits.end());if(hits.empty())clear(10);
     }
-    for(int k:{3,9})if(r.supported[k])buildEventRegions(r.stems[k],sr,r.hits[k]);
+    for(int k:{3,9})if(r.supported[k])buildEventRegions(r.stems[k],sr,r.hits[k],!r.adaptive||(r.adaptiveMode>=12&&k==9));
     for(int k:{8,11,12,13,14})clear(k);
     double total=0;for(auto& c:source)for(float v:c)total+=double(v)*v;
     for(int k=0;k<15;++k){double en=0;if(r.supported[k])for(auto& c:r.stems[k])for(float v:c)en+=double(v)*v;r.energyRatio[k]=float(en/(total+1e-20));}

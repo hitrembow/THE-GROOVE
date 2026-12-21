@@ -1,7 +1,7 @@
 name: Build THE GROOVE macOS installer
 on:
   push:
-    branches: [development-0.9.11]
+    branches: [development-0.9.12]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
           uname -m
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
       - name: Build VST3 and AU
-        run: cmake --build build --config Release --parallel 2 --target StructureTests StructureTests091 StructureTests092 StructureTests099 RegionsTests0100 ContextTests0101 TheGroove_VST3 TheGroove_AU
+        run: cmake --build build --config Release --parallel 2 --target StructureTests StructureTests091 StructureTests092 StructureTests099 RegionsTests0100 ContextTests0101 AdaptiveTests0102 TheGroove_VST3 TheGroove_AU
       - name: Test DSP engine
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Build native Installer package
@@ -38,13 +38,15 @@ jobs:
           cp training/metrics_0100_regions.json release/METRICAS_REGIONES_0100.json
           cp training/metrics_0101.json release/METRICAS_0101.json
           cp CONTEXT_0101.md release/CAMBIOS_0101.md
+          cp training/metrics_0102.json release/METRICAS_0102.json
+          cp ADAPTIVE_0102.md release/CAMBIOS_0102.md
           ( cd release && shasum -a 256 *.pkg > SHA256.txt )
-          ditto -c -k --sequesterRsrc release THE_GROOVE_0.9.11_Installer_BETA_macOS.zip
-          unzip -t THE_GROOVE_0.9.11_Installer_BETA_macOS.zip
+          ditto -c -k --sequesterRsrc release THE_GROOVE_0.9.12_Installer_BETA_macOS.zip
+          unzip -t THE_GROOVE_0.9.12_Installer_BETA_macOS.zip
       - uses: actions/upload-artifact@v4
         with:
           name: THE-GROOVE-macOS-Installer
-          path: THE_GROOVE_0.9.11_Installer_BETA_macOS.zip
+          path: THE_GROOVE_0.9.12_Installer_BETA_macOS.zip
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4

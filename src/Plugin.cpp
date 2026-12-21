@@ -604,11 +604,11 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
                 if(!work->cancel){work->drums=groove::analyseGridDrums(audio,rate,tempo,allow);groove::applyGridLabels(work->hits,work->drums,rate);}
                 work->stage=3;
                 // Keep memory bounded for very high-rate audio; dedicated DSP is still available.
-                if(!work->cancel)work->separated=groove::separateExperimental(audio,rate,[&](float f){work->progress=int(f*100);return !work->cancel.load();},allow,sensitivity,true);
+                if(!work->cancel)work->separated=groove::separateAdaptive0102(audio,rate,[&](float f){work->progress=int(f*100);return !work->cancel.load();},allow,sensitivity,12);
 #if GROOVE_EXPERIMENTAL_HANDDRUM097
-                if(!work->cancel)work->separated=groove::groupHandDrumStems097(audio,rate,std::move(work->separated));
+                if(!work->cancel&&!work->separated.adaptive)work->separated=groove::groupHandDrumStems097(audio,rate,std::move(work->separated));
 #elif GROOVE_EXPERIMENTAL_HANDDRUM096
-                if(!work->cancel)work->separated=groove::groupHandDrumStems096(audio,rate,std::move(work->separated));
+                if(!work->cancel&&!work->separated.adaptive)work->separated=groove::groupHandDrumStems096(audio,rate,std::move(work->separated));
 #endif
                 // The coherent dedicated engine is a fallback when a model
                 // did not support a kick/clap stem, not a second subtraction.
@@ -912,7 +912,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         referenceNeural={};job=std::make_shared<AnalysisJob>();auto work=job;work->reference=true;
         auto a=referenceAudio;double rate=referenceSr,tempo=refBpm.getValue();
         worker=std::thread([work,a=std::move(a),rate,tempo]() mutable{
-            try{work->stage=3;auto sep=groove::separateExperimental(a,rate,[&](float f){work->progress=int(f*100);return !work->cancel.load();},false,65,true);
+            try{work->stage=3;auto sep=groove::separateAdaptive0102(a,rate,[&](float f){work->progress=int(f*100);return !work->cancel.load();},false,65,12);
                 if(!work->cancel)work->separated=groove::groupVisibleStems(a,rate,tempo,std::move(sep));}
             catch(...){work->failed=true;}work->done=true;
         });
@@ -1137,7 +1137,7 @@ public:
     }
     void paint(juce::Graphics& g)override{
         g.fillAll(bg);g.setColour(lime);g.setFont(juce::FontOptions(30.f,juce::Font::bold));g.drawText("THE GROOVE",20,10,getWidth()-40,40,juce::Justification::centredLeft);
-        g.setFont(12);g.setColour(muted);g.drawText("OFFGRID AUDIO  |  0.9.11 DEVELOPMENT BETA",20,47,250,20,juce::Justification::centredLeft);
+        g.setFont(12);g.setColour(muted);g.drawText("OFFGRID AUDIO  |  0.9.12 DEVELOPMENT BETA",20,47,250,20,juce::Justification::centredLeft);
         if(!mapArea.isEmpty()){
             g.setColour(panel);g.fillRoundedRectangle(mapArea.toFloat(),5);
             auto view=mapArea.reduced(10,4);

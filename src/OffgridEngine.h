@@ -26,6 +26,8 @@ struct NeuralSeparation {
     std::array<float,15> energyRatio{};
     bool valid=false;
     bool grouped=false;
+    bool adaptive=false;
+    int adaptiveMode=0;
 };
 // Presentation classes are independent of acoustic model output indices.
 inline constexpr std::array<Instrument,7> editingClasses{Instrument::Kick,Instrument::HiHat,Instrument::Shaker,Instrument::Clap,Instrument::ClapGhost,Instrument::HandDrum,Instrument::Tom};
@@ -38,7 +40,8 @@ inline Instrument stemInstrument(const NeuralSeparation& r,size_t k){
 }
 NeuralSeparation groupVisibleStems(const Audio&,double sr,double bpm,NeuralSeparation);
 
-NeuralSeparation separateExperimental(const Audio&,double sr,const std::function<bool(float)>& progress={},bool allowKick=true,double sensitivity=52,bool familyCandidate=false);
+NeuralSeparation separateExperimental(const Audio&,double sr,const std::function<bool(float)>& progress={},bool allowKick=true,double sensitivity=52,bool familyCandidate=false,int adaptiveMode=0);
+NeuralSeparation separateAdaptive0102(const Audio&,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity,int mode=12);
 // Research adapter. Keeps non-hand stems byte-for-byte unchanged, combines
 // supported conga/bongo masks, and supplements the shared hit timeline.
 NeuralSeparation groupHandDrumStems096(const Audio&,double sr,NeuralSeparation);

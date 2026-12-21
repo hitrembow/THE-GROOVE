@@ -1,9 +1,11 @@
-# The Groove — OFFGRID Audio 0.9.11 development beta
+# The Groove — OFFGRID Audio 0.9.12 development beta
 
 Private experimental beta based on 0.9.2, with grouped separation and simplified
 editing taxonomy, kick evidence, separate main/ghost clap/snare lanes, and
 Generate reference transfer. New trained numerical weights use approved real
 recordings; no audio assets included. Old 0.9.2 remains unchanged on its branch.
+
+0.9.12 adds the offline real-source Adaptive Engine, hard-example recombination and contextual multi-label detection; see ADAPTIVE_0102.md and training/metrics_0102.json for measured gains and known regressions.
 
 0.9.11 introduces editable residuals, contextual movement, aggressive Deep Remove, tempo sync and direct editing; see CONTEXT_0101.md. 0.9.10 was an atomic-event hotfix. Each detected attack owns immutable source-space bounds for movement, duplication, deletion and one-shot export. See REGIONS_0100.md for the precise scope and limits.
 

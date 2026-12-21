@@ -86,7 +86,7 @@ float eventOutputWeight(const EventRegion& r,int j,int n,double sr){
     if(r.end==n&&r.fadeOut==0)w*=ramp(n-1-j,std::min(cap,std::max(1,int(sr*.004))));
     return w;
 }
-void buildEventRegions(const Audio& stem,double sr,std::vector<Hit>& h,bool mergeDecay){
+void buildEventRegions(const Audio& stem,double sr,std::vector<Hit>& h,bool mergeDecay,bool mergeNearOnly){
     if(stem.empty()||stem[0].empty()||!std::isfinite(sr)||sr<=0||h.empty())return;
     const int n=int(stem[0].size());
     if(std::any_of(stem.begin(),stem.end(),[&](const auto& ch){return int(ch.size())!=n;}))return;
@@ -96,7 +96,7 @@ void buildEventRegions(const Audio& stem,double sr,std::vector<Hit>& h,bool merg
     std::stable_sort(h.begin(),h.end(),[](auto& a,auto& b){return a.sample<b.sample;});
     std::vector<Hit> canonical;
     for(auto e:h){
-        if(!canonical.empty()&&(e.sample==canonical.back().sample||(mergeDecay&&!env.reattack(canonical.back().sample,e.sample,e.instrument)))){
+        if(!canonical.empty()&&(e.sample==canonical.back().sample||((mergeDecay||(mergeNearOnly&&e.sample-canonical.back().sample<int(.035*sr)))&&!env.reattack(canonical.back().sample,e.sample,e.instrument)))){
             mergeMetadata(canonical.back(),e);
         }else canonical.push_back(e);
     }
