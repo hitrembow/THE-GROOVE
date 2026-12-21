@@ -1128,5 +1128,11 @@
     "manual_moves": 22,
     "generate_finite": 15
   },
-  "structural_tests": "4 portable executable suites passed (including 297 pattern structures and new grouped metadata)"
+  "structural_tests": "4 portable executable suites passed (including 297 pattern structures and new grouped metadata)",
+  "kick_rate_diagnostic": {
+    "cases": 12,
+    "matching_gate_decisions_44_1_48": 10,
+    "all_4_confirmed_negative_decisions_equal": true,
+    "two_positive_decisions_differed": true
+  }
 }

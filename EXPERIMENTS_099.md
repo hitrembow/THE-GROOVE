@@ -102,3 +102,10 @@ The full drum paired-stems dataset is still necessary for reliable separation.
   interaction, musical listening and security approval require real Mac testing.
 
 Detailed aggregate metrics: training/metrics_099.json.
+
+Additional gate rate diagnostic: 10/12 matching decisions across 44.1/48 kHz
+on the same four no-kick, four regular and four sparse positive recordings.
+Both changed outcomes were real-kick positives; all four no-kick outcomes
+were stable. Cross-rate calibration still needs work. First Mac compiler run
+caught an obsolete hidden multi-one-shot selector callback; removed it (single
+loaded one-shot is intentional) and restarted native validation.
