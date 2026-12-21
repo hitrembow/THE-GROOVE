@@ -1,0 +1,26 @@
+// Portable float PCM stream: uint32 n, planar stereo, followed by onset/score records.
+// --detect emits little-endian uint32 count then uint32 sample offsets.
+// --presence emits 15 floats per input and uses the complete supplied window.
+#include "GrooveEngine.h"
+#include "OffgridEngine.h"
+#include <iostream>
+#include <cstdint>
+#include <cstring>
+int main(int argc,char**argv){
+ using namespace groove;
+ bool presence=argc>1&&std::strcmp(argv[1],"--presence")==0;
+ bool transfer=argc>1&&std::strcmp(argv[1],"--transfer")==0;
+ bool candidate=argc>1&&std::strcmp(argv[1],"--candidate")==0;
+ bool normalDetect=argc>1&&std::strcmp(argv[1],"--detect-default")==0;
+ if(argc>1&&std::strcmp(argv[1],"--thresholds")==0){for(auto c:modelClasses)std::cout<<recognitionThreshold(c)<<" ";return 0;}
+ uint32_t n=0;
+ while(std::cin.read(reinterpret_cast<char*>(&n),4)){
+  if(n<8||n>44100u*60u)return 2;
+  Audio a(2,std::vector<float>(n));
+  for(auto& c:a)if(!std::cin.read(reinterpret_cast<char*>(c.data()),4*n))return 3;
+  if(candidate||transfer){auto p=recogniseAt093Experimental(a,44100,0,n,transfer);std::cout.write(reinterpret_cast<char*>(p.data()),4*p.size());}
+  else if(presence){auto p=recogniseAt(a,44100,0,n);std::cout.write(reinterpret_cast<char*>(p.data()),4*p.size());}
+  else {auto hits=detect(a,44100,Profile::Auto,normalDetect?55:65,!normalDetect);uint32_t count=hits.size();std::cout.write(reinterpret_cast<char*>(&count),4);for(auto&h:hits){uint32_t t=h.sample;std::cout.write(reinterpret_cast<char*>(&t),4);}}
+  std::cout.flush();
+ }
+}

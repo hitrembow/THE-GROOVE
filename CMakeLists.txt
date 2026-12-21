@@ -16,6 +16,8 @@ add_test(NAME groove-structure-091 COMMAND StructureTests091)
 add_executable(StructureTests092 tests/structure092_tests.cpp)
 target_link_libraries(StructureTests092 PRIVATE GrooveEngine)
 add_test(NAME groove-structure-092 COMMAND StructureTests092)
+add_executable(groove_cli tests/groove_cli.cpp)
+target_link_libraries(groove_cli PRIVATE GrooveEngine)
 # The real-audio benchmarks require the private authorized corpus; no audio
 # files or generated drum sources are distributed to CI.
 if(GROOVE_ENGINE_ONLY)

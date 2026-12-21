@@ -7,6 +7,8 @@ inline constexpr std::array<Instrument,15> modelClasses{Instrument::OpenHat,Inst
 using Presence = std::array<float,15>;
 Presence recogniseAt(const Audio&,double sr,int onset,int nextOnset=-1);
 float recognitionThreshold(Instrument);
+// Research only; 17 outputs include hat family, tambourine and hand-drum family.
+std::array<float,17> recogniseAt093Experimental(const Audio&,double sr,int onset,int end,bool transfer);
 struct NeuralSeparation {
     std::array<Audio,15> stems;
     std::array<std::vector<Hit>,15> hits;

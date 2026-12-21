@@ -17,8 +17,8 @@ Wave092 waveform092(const Audio& a,double sr,int onset,int end){
     double en=0;for(auto& x:wave)for(int i=0;i<2205;++i)en+=double(x[i])*x[i];float rms=float(std::sqrt(en/4410));if(rms>1e-6f)for(auto& x:wave)for(auto& v:x)v/=rms;
     return wave;
 }
-template<int Size,int LowBands,int HighBands,int Cnt>
-void spectrum092(const std::array<float,L092>& x,const std::array<int,Cnt>& starts,float low,Feature092& out,int startIdx){
+template<int Size,int LowBands,int HighBands,int Cnt,typename Output>
+void spectrum092(const std::array<float,L092>& x,const std::array<int,Cnt>& starts,float low,Output& out,int startIdx){
     constexpr int bands=LowBands+HighBands;
     static const auto win=[](){std::array<float,Size> w{};for(int i=0;i<Size;++i)w[i]=float(.5-.5*std::cos(6.283185307179586*i/(Size-1)));return w;}();
     std::array<int,Size/2+1> bm{};for(int i=0;i<=Size/2;++i){double f=i*44100./Size;bm[i]=f<low?std::min(LowBands-1,int(std::floor(f/low*LowBands))):LowBands+std::clamp(int(std::floor(HighBands*std::log(std::max(double(low),f)/low)/std::log(22050./low))),0,HighBands-1);}

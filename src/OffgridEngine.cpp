@@ -4,6 +4,7 @@
 #include "RealMask08.h"
 #include "Recognition091.h"
 #include "Recognition092.h"
+#include "Recognition093.h"
 #include <cmath>
 #include <algorithm>
 #include <complex>
@@ -109,6 +110,7 @@ RecFeatures recognitionFeatures(const Event& x){
     return out;
 }
 #include "Recognition092Frontend.h"
+#include "Recognition093Frontend.h"
 }
 float recognitionThreshold(Instrument inst){
     namespace m=real08::family;
@@ -150,6 +152,14 @@ Presence recogniseAt(const Audio& a,double sr,int onset,int nextOnset){
     // whose source-held-out validation supports it. Keep prior detector as fallback.
     const int longerEnd=nextOnset>onset?std::min(nextOnset,int(a[0].size())):std::min(int(a[0].size()),onset+int(.48*sr));
     return blend092(features092(waveform092(a,sr,onset,longerEnd)),p);
+}
+// Experimental research path only. No replacement of validated 0.9.2 detection.
+std::array<float,17> recogniseAt093Experimental(const Audio& a,double sr,int onset,int end,bool transfer){
+    if(!valid(a,sr)||onset<0||onset>=int(a[0].size()))return {};
+    end=std::min(int(a[0].size()),end>onset?end:onset+int(.48*sr));
+    auto wave=waveform092(a,sr,onset,end);
+    if(std::none_of(wave[0].begin(),wave[0].end(),[](float v){return std::isfinite(v)&&std::abs(v)>1.e-7f;})&&std::none_of(wave[1].begin(),wave[1].end(),[](float v){return std::isfinite(v)&&std::abs(v)>1.e-7f;}))return {};
+    return run093(features093(wave),transfer);
 }
 NeuralSeparation separateExperimental(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity){
     NeuralSeparation r;
