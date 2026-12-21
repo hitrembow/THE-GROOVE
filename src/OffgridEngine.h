@@ -29,7 +29,9 @@ struct NeuralSeparation {
 };
 // Presentation classes are independent of acoustic model output indices.
 inline constexpr std::array<Instrument,7> editingClasses{Instrument::Kick,Instrument::HiHat,Instrument::Shaker,Instrument::Clap,Instrument::ClapGhost,Instrument::HandDrum,Instrument::Tom};
+inline constexpr int residualSlot=8;
 inline Instrument stemInstrument(const NeuralSeparation& r,size_t k){
+    if(r.grouped&&k==residualSlot)return Instrument::Unknown;
     if(r.grouped&&k==5)return Instrument::ClapGhost;
     if(r.grouped&&k==6)return Instrument::HandDrum;
     return modelClasses[k];
@@ -42,6 +44,7 @@ NeuralSeparation separateExperimental(const Audio&,double sr,const std::function
 NeuralSeparation groupHandDrumStems096(const Audio&,double sr,NeuralSeparation);
 NeuralSeparation groupHandDrumStems097(const Audio&,double sr,NeuralSeparation);
  // Timelines are per separated stem; coincident instruments may be edited independently.
+int sourceSlotFor(const NeuralSeparation&,const Hit&);
 std::vector<Hit> isolatedHits(const NeuralSeparation&);
 std::vector<int> isolatedTargets(const std::vector<Hit>&,const NeuralSeparation&,int length,double sr,const Settings&);
 Audio renderIsolated(const Audio&,const NeuralSeparation&,const std::vector<Hit>&,double sr,const Settings&);

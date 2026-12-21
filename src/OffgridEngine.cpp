@@ -1,5 +1,6 @@
 #include "OffgridEngine.h"
 #include "EventRegions.h"
+#include "RhythmicContext.h"
 #include "RealDrum08.h"
 #include "RealDrum09.h"
 #include "RealMask08.h"
@@ -12,6 +13,7 @@
 #include "HandDrum097.h"
 #include "Kick098.h"
 #include "Family099.h"
+#include "Family0101.h"
 #include <cmath>
 #include <algorithm>
 #include <complex>
@@ -94,8 +96,24 @@ FamilyMask predictFamily099(const std::vector<Features>& f,int t){
     for(int i=0;i<m::J;++i){float q=std::max(0.f,z[i])*m::w3scale[0];for(int j=0;j<m::O;++j)v[j]+=q*m::w3[i*m::O+j];}
     FamilyMask r{};for(int b=0;b<B;++b){auto q=v.begin()+b*7;float mx=*std::max_element(q,q+7),sum=0;for(int k=0;k<7;++k)sum+=(r[b][k]=std::exp(q[k]-mx));for(auto& x:r[b])x/=sum;}return r;
 }
+FamilyMask predictFamily0101(const std::vector<Features>& f,int t){
+    namespace m=family0101;
+    constexpr int ctx[5]={-4,-1,0,1,4};
+    std::array<float,m::D> x{};float maxe=1.e-12f;
+    for(int k=0;k<5;++k)maxe=std::max(maxe,f[size_t(std::clamp(t+ctx[k],0,int(f.size())-1))][B]);
+    for(int k=0;k<5;++k){const auto& a=f[size_t(std::clamp(t+ctx[k],0,int(f.size())-1))];
+        std::copy(a.begin(),a.begin()+B,x.begin()+k*(B+1));
+        x[k*(B+1)+B]=std::log(std::max(a[B]/maxe,1.e-7f));
+    }
+    std::array<float,m::K> h{};std::array<float,m::J> z{};std::array<float,m::O> v{};
+    std::copy(m::b1,m::b1+m::K,h.begin());std::copy(m::b2,m::b2+m::J,z.begin());std::copy(m::b3,m::b3+m::O,v.begin());
+    for(int i=0;i<m::D;++i){float q=(x[i]-m::mean[i])/m::scale[i]*m::w1scale[0];for(int j=0;j<m::K;++j)h[j]+=q*m::w1[i*m::K+j];}
+    for(int i=0;i<m::K;++i){float q=std::max(0.f,h[i])*m::w2scale[0];for(int j=0;j<m::J;++j)z[j]+=q*m::w2[i*m::J+j];}
+    for(int i=0;i<m::J;++i){float q=std::max(0.f,z[i])*m::w3scale[0];for(int j=0;j<m::O;++j)v[j]+=q*m::w3[i*m::O+j];}
+    FamilyMask r{};for(int b=0;b<B;++b){auto q=v.begin()+b*7;float mx=*std::max_element(q,q+7),sum=0;for(int k=0;k<7;++k)sum+=(r[b][k]=std::exp(q[k]-mx));for(auto& x:r[b])x/=sum;}return r;
+}
 Mask hybridFamily099(const std::vector<Features>& f,int t){
-    auto old=predict(f,t);auto fam=predictFamily099(f,t);Mask result{};
+    auto old=predict(f,t);auto fam=predictFamily0101(f,t);Mask result{};
     // Keep fine-grained legacy hats/kick. Replace only grouped target evidence
     // using the candidate; preserve unassigned energy conservatively.
     for(int b=0;b<B;++b){
@@ -481,12 +499,33 @@ NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,Neur
     for(int k:{8,11,12,13,14})clear(k);
     double total=0;for(auto& c:source)for(float v:c)total+=double(v)*v;
     for(int k=0;k<15;++k){double en=0;if(r.supported[k])for(auto& c:r.stems[k])for(float v:c)en+=double(v)*v;r.energyRatio[k]=float(en/(total+1e-20));}
-    r.grouped=true;return r;
+    r.grouped=true;
+    // The unassigned remainder is an explicit editable estimate, not a second
+    // copy of the input. Preserve the exact mixture at neutral settings.
+    Audio residual=source;
+    for(size_t k=0;k<r.stems.size();++k)if(r.supported[k]&&r.stems[k].size()==source.size())
+        for(size_t c=0;c<source.size();++c)for(int j=0;j<n;++j)residual[c][j]-=r.stems[k][c][j];
+    double energy=0;for(auto& c:residual)for(auto v:c)energy+=double(v)*v;
+    if(energy>std::max(1e-14,total*1e-7)){
+        auto candidates=detect(residual,sr,Profile::Auto,65);
+        for(auto& h:candidates){h.instrument=Instrument::Unknown;h.instrumentConfidence=0;}
+        // Residual audio may contain leakage. Never claim these events are
+        // new identified instruments; keep them accessible for manual review.
+        buildEventRegions(residual,sr,candidates);
+        r.stems[residualSlot]=std::move(residual);r.hits[residualSlot]=std::move(candidates);
+        r.supported[residualSlot]=true;r.energyRatio[residualSlot]=float(energy/(total+1e-20));
+    }
+    assignContextMetadata(r,sr,bpm);return r;
 }
 bool supportsInstrument(const NeuralSeparation& r,Instrument inst){
     if(!r.valid)return false;
     for(size_t k=0;k<modelClasses.size();++k)if(r.supported[k]&&instrumentMatches(inst,stemInstrument(r,k)))return true;
     return false;
+}
+int sourceSlotFor(const NeuralSeparation& r,const Hit& h){
+    if(h.sourceSlot>=0&&h.sourceSlot<int(r.stems.size())&&r.supported[size_t(h.sourceSlot)])return h.sourceSlot;
+    for(size_t k=0;k<r.stems.size();++k)if(r.supported[k]&&stemInstrument(r,k)==h.instrument)return int(k);
+    return -1;
 }
 std::vector<Hit> isolatedHits(const NeuralSeparation& r){
     std::vector<Hit> out;if(!r.valid)return out;
@@ -513,177 +552,124 @@ static Settings stemSettings(const Settings& s,Instrument inst){
 }
 std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSeparation& r,int length,double sr,const Settings& s){
     std::vector<int> out;out.reserve(hits.size());for(auto& h:hits)out.push_back(h.sample);
-    if(!r.valid)return out;
-    for(size_t k=0;k<modelClasses.size();++k){
-        if(!r.supported[k])continue;
-        std::vector<Hit> h;std::vector<size_t> ids;
-        for(size_t i=0;i<hits.size();++i)if(hits[i].instrument==stemInstrument(r,k)){h.push_back(hits[i]);ids.push_back(i);}
-        auto local=stemSettings(s,stemInstrument(r,k));auto t=targets(h,length,sr,local);
-        for(size_t i=0;i<t.size();++i){
-            auto& e=h[i];
-            if(t[i]!=e.sample && e.instrumentConfidence>0 && e.instrumentConfidence<.67f && s.gridLock){
-                bool overlap=std::any_of(hits.begin(),hits.end(),[&](const Hit& q){return q.instrument!=e.instrument&&structuralHit(q,sr,s.bpm)&&std::abs(q.sample-e.sample)<sr*.025;});
-                if(overlap)t[i]=e.sample;
-            }
-            out[ids[i]]=t[i];
+    if(!r.valid||length<=0)return out;
+    for(size_t i=0;i<hits.size();++i){
+        auto& e=hits[i];if(sourceSlotFor(r,e)<0)continue;
+        auto local=stemSettings(s,e.instrument);
+        if(e.manualPosition){local.manualEdit=true;local.applyTo=Instrument::All;}
+        int t=std::clamp(e.sample+int(std::lround(offsetMs(e,i,sr,local)*sr/1000)),0,length-1);
+        if(!e.manualPosition&&!local.manualEdit&&t!=e.sample&&e.instrumentConfidence>0&&e.instrumentConfidence<.67f&&s.gridLock){
+            bool overlap=std::any_of(hits.begin(),hits.end(),[&](const Hit& q){return q.instrument!=e.instrument&&structuralHit(q,sr,s.bpm)&&std::abs(q.sample-e.sample)<sr*.025;});
+            if(overlap)t=e.sample;
         }
+        // Keep automatic groove ordered within the same family. Manual
+        // gestures are deliberately free to layer at the same sample.
+        if(!e.manualPosition&&!local.manualEdit&&t!=e.sample){
+            int lower=0,upper=length-1,sep=std::max(1,int(sr*.004));
+            for(size_t j=0;j<hits.size();++j)if(j!=i&&hits[j].instrument==e.instrument&&!hits[j].deleted){
+                if(hits[j].sample<e.sample)lower=std::max(lower,std::min(e.sample,hits[j].sample+sep));
+                if(hits[j].sample>e.sample)upper=std::min(upper,std::max(e.sample,hits[j].sample-sep));}
+            t=std::clamp(t,lower,upper);
+        }
+        out[i]=t;
     }return out;
 }
-// Copy aligned, stereo-linked regions rather than warping an entire stem.
-// Only changed events are subtracted and re-added; untouched portions remain
-// bit-identical before mixing. The raised-cosine taper preserves continuity.
-static Audio editStem(const Audio& stem,const std::vector<Hit>& h,const std::vector<int>& dest,double sr,const std::vector<Hit>& original){
-    auto out=stem;const int n=int(stem[0].size());
-    if(h.empty()||dest.size()!=h.size())return out;
-    // Legacy callers may supply raw hits without region metadata. Use the
-    // immutable analysis timeline, never edited/duplicated/deleted markers.
-    std::vector<Hit> fallback;
-    for(size_t k=0;k<h.size();++k){
-        const auto& e=h[k];int delta=dest[k]-e.sample;
-        if(!e.deleted&&!e.duplicate&&delta==0&&std::abs(e.gain-1.f)<1e-6f)continue;
-        auto r=eventRegion(e);
-        if(!r.valid(n)){
-            if(fallback.empty()){fallback=original.empty()?h:original;buildEventRegions(stem,sr,fallback,false);}
-            auto it=std::find_if(fallback.begin(),fallback.end(),[&](const Hit& q){return q.sample==e.sample;});
-            if(it==fallback.end())continue;r=eventRegion(*it);
-        }
-        if(!r.valid(n))continue;
-        for(int j=r.begin;j<r.end;++j){
-            float w=eventRegionWeight(r,j);
-            float outWeight=(delta!=0||e.duplicate)?eventOutputWeight(r,j,n,sr):w;
-            int target=(j+delta)%n;if(target<0)target+=n;
-            for(size_t c=0;c<stem.size();++c){
-                float v=stem[c][j]*w;
-                if(!e.duplicate)out[c][j]-=v;
-                if(!e.deleted)out[c][target]+=stem[c][j]*outWeight*std::clamp(e.gain,0.f,1.f);
-            }
-        }
-    }
-    return out;
+static float groupGain(const Settings& s,Instrument inst){
+    auto gain=std::clamp(s.stemGain[size_t(inst)],0.f,1.f);
+    if(selectedForRemoval(s,inst))gain*=1.f-std::clamp(s.removeAmount,0.f,1.f);
+    return gain;
 }
-static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparation& r,const Settings& s,double sr){
+static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparation& r,const std::vector<Hit>& hits,const Settings& s,double sr){
     if(sr<=0||original.empty()||result.empty())return;
-    const size_t n=original[0].size();
-    std::vector<float> envelope(n,0.f);
+    const int n=int(original[0].size());
+    std::vector<float> envelope(n,0.f),guard(n,0.f);
+    const auto canonical=hits.empty()?isolatedHits(r):hits;
+    auto raised=[](double x){return float(.5-.5*std::cos(3.141592653589793*std::clamp(x,0.,1.)));};
     bool active=false;
-    for(size_t k=0;k<modelClasses.size();++k){
-        auto inst=stemInstrument(r,k);
-        if(!r.supported[k]||!s.deepRemove[size_t(inst)]||!selectedForRemoval(s,inst))continue;
-        for(auto& e:r.hits[k]){
-            if(e.instrumentConfidence<.50f)continue;
-            int first=std::max(0,e.sample-int(.004*sr));
-            double tail=inst==Instrument::Clap||inst==Instrument::Snare||inst==Instrument::ClapGhost?.155:inst==Instrument::Kick?.13:.10;
-            int end=std::min(int(n),e.sample+int(sr*tail));
-            // Look at the actual target decay, not a fixed cut length. For
-            // quiet/short clap tails the gate tapers as soon as evidence fades.
-            if(s.protectOthers&&shape(r.stems[k],original)){
-                int block=std::max(1,int(.004*sr));float peak=0;int lastActive=e.sample;
-                std::vector<std::pair<int,float>> levels;
-                for(int q=e.sample;q<end;q+=block){
-                    double en=0;for(auto& c:r.stems[k])for(int j=q;j<std::min(end,q+block);++j)en+=double(c[j])*c[j];
-                    float rms=float(std::sqrt(en/std::max<size_t>(1,block*original.size())));peak=std::max(peak,rms);levels.emplace_back(q,rms);
-                }
-                for(auto& q:levels)if(q.second>peak*.045f)lastActive=q.first;
-                end=std::min(end,std::max(e.sample+int(.016*sr),lastActive+int(.028*sr)));
-            }
-            for(auto& q:r.hits[k])if(q.sample>e.sample){end=std::min(end,q.sample);break;}
-            if(end<=first)continue;
-            active=true;
-            const int release=std::max(1,std::min(int(.028*sr),(end-first)/3));
-            for(int j=first;j<end;++j){
-                float w=float(std::min(std::clamp(double(j-first)/std::max(1,e.sample-first),0.,1.),std::clamp(double(end-j)/release,0.,1.)));
-                envelope[j]=std::max(envelope[j],float(.5-.5*std::cos(3.141592653589793*w)));
-            }
+    for(auto& e:canonical){
+        if(e.duplicate)continue;
+        bool selected=selectedForRemoval(s,e.instrument)&&s.deepRemove[size_t(e.instrument)];
+        if(!selected)continue;
+        auto slot=sourceSlotFor(r,e);if(slot<0)continue;
+        auto reg=eventRegion(e);if(!reg.valid(n))continue;
+        if(e.instrument!=Instrument::Unknown&&e.instrumentConfidence<.5f&&!e.instrumentManual)continue;
+        // Real attack/decay, not four blindly repeated quarter-note gates.
+        int pre=std::max(1,int(sr*.003)),first=e.sample-pre;
+        int end=reg.end;
+        // Backbeat reverberation can extend beyond the estimated region.
+        if(e.instrument==Instrument::Clap)end=std::max(end,e.sample+int(sr*.065));
+        int release=std::clamp((end-e.sample)/4,std::max(1,int(sr*.004)),std::max(1,int(sr*.028)));
+        active=true;
+        for(int j=first;j<end;++j){
+            int ix=(j%n+n)%n;
+            float w=raised(std::min(double(j-first)/pre,double(end-j)/release));
+            envelope[ix]=std::max(envelope[ix],w);
         }
     }
     if(!active)return;
-    std::array<bool,15> ok{};for(size_t k=0;k<15;++k)ok[k]=r.supported[k]&&shape(r.stems[k],original);
-    std::vector<float> guard(n,0.f);
-    for(size_t k=0;k<15;++k)if(ok[k]&&!selectedForRemoval(s,stemInstrument(r,k)))for(auto& e:r.hits[k]){
-        int radius=int(sr*.018),tail=int(sr*(stemInstrument(r,k)==Instrument::Kick?.085:stemInstrument(r,k)==Instrument::Clap||stemInstrument(r,k)==Instrument::Snare||stemInstrument(r,k)==Instrument::ClapGhost?.065:.038));
-        for(int j=std::max(0,e.sample-radius);j<std::min(int(n),e.sample+tail);++j){
-            double w=j<e.sample?1.-double(e.sample-j)/std::max(1,radius):1.-double(j-e.sample)/std::max(1,tail);
-            guard[j]=std::max(guard[j],float(std::clamp(w,0.,1.)));
-        }
+    if(!s.protectOthers){
+        // Explicit Deep mode prioritises suppressing the target even when
+        // neighbouring estimated stems contain bleed. Linked wideband gain.
+        for(int j=0;j<n;++j){float g=1.f-envelope[j]*std::clamp(s.removeAmount,0.f,1.f);for(auto& c:result)c[j]*=g;}
+        return;
     }
-    // Evidence that residual actually resembles the target: short linked
-    // correlation/energy estimates. Never duck the complete mixture in
-    // protected mode. This makes clap/snare residual cutting conservative
-    // when the tail contains unrelated kick or hat energy.
-    int block=std::max(1,int(sr*.006));
-    std::vector<float> likeness((n+block-1)/block+1,0.f);
-    if(s.protectOthers){
-        for(size_t t=0;t*block<n;++t){
-            size_t lo=t*block,hi=std::min(n,lo+block);
-            double aa=0,bb=0,ab=0;
-            for(size_t c=0;c<original.size();++c)for(size_t j=lo;j<hi;++j){
-                float residual=original[c][j],wanted=0;
-                for(size_t k=0;k<15;++k)if(ok[k]){
-                    auto v=r.stems[k][c][j];residual-=v;
-                    if(selectedForRemoval(s,stemInstrument(r,k))&&s.deepRemove[size_t(stemInstrument(r,k))])wanted+=v;
-                }
-                aa+=double(wanted)*wanted;bb+=double(residual)*residual;ab+=double(wanted)*residual;
-            }
-            double similarity=ab/std::sqrt(aa*bb+1e-20);
-            likeness[t]=float(std::clamp((similarity-.12)/.65,0.,1.));
-        }
+    // Protected Deep: only unassigned content, with nearby attack guards.
+    for(auto& e:canonical){
+        if(e.deleted||selectedForRemoval(s,e.instrument)||e.instrument==Instrument::Unknown)continue;
+        int pre=std::max(1,int(.008*sr)),tail=std::max(1,int(.040*sr));
+        for(int j=e.sample-pre;j<e.sample+tail;++j){int ix=(j%n+n)%n;float w=j<e.sample?raised(double(j-e.sample+pre)/pre):raised(double(e.sample+tail-j)/tail);guard[ix]=std::max(guard[ix],w);}
     }
-    for(size_t j=0;j<n;++j){
-        float w=envelope[j]*std::clamp(s.removeAmount,0.f,1.f);if(w<=0)continue;
-        if(!s.protectOthers){
-            // Deep cuts the unassigned residual more aggressively, never
-            // multiplies the whole mix and destroys another supported stem.
-            w*=1.f-guard[j];
-            for(size_t c=0;c<result.size();++c){
-                float residual=original[c][j];
-                for(size_t k=0;k<15;++k)if(ok[k])residual-=r.stems[k][c][j];
-                result[c][j]-=w*residual;
-            }
-            continue;
-        }
-        // Only attenuate the unassigned residual; other separated stems
-        // stay intact. Reduce residual cut around competing protected attacks.
-        double u=double(j)/block;size_t b=size_t(u);float like=likeness[b]*(1-float(u-b))+likeness[b+1]*float(u-b);
-        w*=(1.f-.98f*guard[j])*like;
+    for(int j=0;j<n;++j){
+        float w=envelope[j]*(1.f-.98f*guard[j])*std::clamp(s.removeAmount,0.f,1.f);
+        if(w<=0)continue;
         for(size_t c=0;c<result.size();++c){
             float residual=original[c][j];
-            for(size_t k=0;k<modelClasses.size();++k)if(ok[k])residual-=r.stems[k][c][j];
+            for(size_t k=0;k<r.stems.size();++k)if(r.supported[k]&&shape(r.stems[k],original))residual-=r.stems[k][c][j];
+            if(r.grouped&&r.supported[residualSlot]&&!selectedForRemoval(s,Instrument::Unknown))residual+=r.stems[residualSlot][c][j]*groupGain(s,Instrument::Unknown);
             result[c][j]-=w*residual;
         }
     }
 }
 Audio renderIsolated(const Audio& a,const NeuralSeparation& r,const std::vector<Hit>& hits,double sr,const Settings& s){
-    Audio result=a;if(!r.valid||a.empty())return result;
-    bool solo=s.soloInstrument!=Instrument::All;
+    Audio result=a;if(!r.valid||a.empty()||a[0].empty())return result;
+    const bool soloEvent=s.soloEvent!=0,solo=soloEvent||s.soloInstrument!=Instrument::All;
     if(solo)for(auto& c:result)std::fill(c.begin(),c.end(),0.f);
-    const auto destinations=isolatedTargets(hits,r,int(a[0].size()),sr,s);
-    for(size_t k=0;k<modelClasses.size();++k){
-        auto inst=stemInstrument(r,k);const auto& stem=r.stems[k];
-        if(!r.supported[k]||!shape(stem,a)||(solo&&!instrumentMatches(s.soloInstrument,inst)))continue;
-        bool remove=selectedForRemoval(s,inst);
-        float gain=std::clamp(s.stemGain[size_t(inst)],0.f,1.f);
-        if(remove){
-            float amount=std::clamp(s.removeAmount,0.f,1.f);
-            if(s.protectOthers&&!r.hits[k].empty()){
-                float confidence=0.f;for(auto& h:r.hits[k])confidence+=h.instrumentConfidence;
-                confidence/=r.hits[k].size();
-                amount*=1.f-.15f*std::clamp((.58f-confidence)/.2f,0.f,1.f);
+    int n=int(a[0].size());
+    auto dest=isolatedTargets(hits,r,n,sr,s);
+    auto coefficient=[&](Instrument inst)->float{
+        if(soloEvent||(solo&&!instrumentMatches(s.soloInstrument,inst)))return 0.f;
+        return groupGain(s,inst);
+    };
+    for(size_t k=0;k<r.stems.size();++k){
+        auto inst=stemInstrument(r,k);auto& stem=r.stems[k];if(!r.supported[k]||!shape(stem,a))continue;
+        float base=coefficient(inst);
+        if(solo||base!=1.f)for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j)result[c][j]+=stem[c][j]*(base-(solo?0.f:1.f));
+        // Audio ownership stays in its original estimate even after renaming
+        // or reclassification. Subtract the old contribution exactly once.
+        std::vector<Hit> fallback;
+        for(size_t i=0;i<hits.size();++i){
+            auto& e=hits[i];if(sourceSlotFor(r,e)!=int(k))continue;
+            int delta=dest[i]-e.sample;float desired=soloEvent?(e.eventId==s.soloEvent?1.f:0.f):coefficient(e.instrument);
+            desired*=e.deleted||e.muted?0.f:std::clamp(e.gain,0.f,1.f);
+            if(!e.duplicate&&delta==0&&desired==base)continue;
+            if(e.duplicate&&desired==0)continue;
+            auto reg=eventRegion(e);
+            if(!reg.valid(n)){
+                if(fallback.empty()){fallback=r.hits[k].empty()?hits:r.hits[k];buildEventRegions(stem,sr,fallback,false);}
+                auto it=std::find_if(fallback.begin(),fallback.end(),[&](const Hit& q){return q.sample==e.sample;});if(it==fallback.end())continue;reg=eventRegion(*it);
             }
-            gain*=1.f-amount;
-        }
-        std::vector<Hit> h;std::vector<int> dest;bool changed=false;
-        if(!remove)for(size_t i=0;i<hits.size();++i)if(hits[i].instrument==inst){
-            h.push_back(hits[i]);dest.push_back(destinations[i]);
-            changed|=dest.back()!=h.back().sample||h.back().deleted||h.back().duplicate||std::abs(h.back().gain-1.f)>1e-6f;
-        }
-        if(!changed&&!solo&&gain==1.f)continue;
-        Audio moved=changed?editStem(stem,h,dest,sr,r.hits[k]):stem;
-        for(size_t c=0;c<a.size();++c)for(size_t i=0;i<a[c].size();++i){
-            float v=moved[c][i]*gain;
-            result[c][i]+=v-(solo?0.f:stem[c][i]);
+            if(!reg.valid(n))continue;
+            for(int j=reg.begin;j<reg.end;++j){
+                float w=eventRegionWeight(reg,j),wo=(delta||e.duplicate||soloEvent)?eventOutputWeight(reg,j,n,sr):w;
+                int t=(j+delta)%n;if(t<0)t+=n;
+                for(size_t c=0;c<a.size();++c){
+                    if(!e.duplicate&&base!=0)result[c][j]-=stem[c][j]*w*base;
+                    if(desired!=0)result[c][t]+=stem[c][j]*wo*desired;
+                }
+            }
         }
     }
-    if(!solo)deepEnvelope(result,a,r,s,sr);
+    if(!solo)deepEnvelope(result,a,r,hits,s,sr);
     return result;
 }
 Audio removeNeural(const Audio& a,const NeuralSeparation& r,const Settings& s){

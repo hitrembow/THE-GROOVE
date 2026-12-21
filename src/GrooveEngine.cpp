@@ -445,11 +445,11 @@ void markStructuralHits(std::vector<Hit>& hits,double sr,double bpm){
 }
 double offsetMs(const Hit& h,std::size_t index,double sr,const Settings& s){
     if(h.locked||sr<=0||!instrumentMatches(s.applyTo,h.instrument))return 0;
-    if(s.gridLock && (structuralHit(h,sr,s.bpm)||h.instrument==Instrument::Unknown))return 0;
+    if(s.gridLock && (structuralHit(h,sr,s.bpm)||(h.instrument==Instrument::Unknown&&!s.manualEdit)))return 0;
     const double bpm=clamp(s.bpm,40.,250.),unit=60000./bpm/std::max(1,s.divisions),pos=h.sample*1000./sr;
     const long step=std::lround(pos/unit);
     const int q=int((step%4+4)%4);
-    if(s.freeMode||s.manualEdit)return clamp(h.manualMs,-10000.,10000.);
+    if(s.freeMode||s.manualEdit||h.manualPosition)return clamp(h.manualMs,-30000.,30000.);
     if(s.lockClaps && h.instrument==Instrument::Clap && !h.manualUnlock && !s.gridLock)return 0;
     if(s.lockKicks&&!h.manualUnlock&&(h.instrument==Instrument::Kick||(s.allowBassLock&&h.instrument==Instrument::Unknown&&h.bass>.63f&&std::abs(pos-std::round(pos/(60000./bpm))*(60000./bpm))<30.)))return 0;
     const bool genre=s.preset==Preset::House2026||s.preset==Preset::TechHouseGroove;
@@ -560,6 +560,32 @@ void stretchTail(const Audio& a, Audio& out, int src, int srcLen, int dst, int d
         previous=pos;
     }
 }
+}
+Audio adaptTempo(const Audio& a,double sr,double sourceBpm,double outputBpm,const std::vector<int>& anchors){
+    if(!good(a)||sr<8000||sourceBpm<40||outputBpm<40||sourceBpm>250||outputBpm>250||std::abs(sourceBpm-outputBpm)<.001)return a;
+    int n=int(a[0].size());double ratio=sourceBpm/outputBpm;
+    int m=int(std::lround(n*ratio));if(m<1||m>sr*95)return a;
+    Audio out(a.size(),std::vector<float>(m,0));
+    // Anchor attacks while retaining pitch and using one shared OLA path
+    // for both channels. Source stays immutable; all edits remain source-space.
+    std::vector<int> edges{0};int pre=std::max(1,int(sr*.002));
+    for(auto at:anchors)if(at>pre&&at<n)edges.push_back(at-pre);
+    std::sort(edges.begin(),edges.end());edges.erase(std::unique(edges.begin(),edges.end()),edges.end());
+    std::vector<int> accepted{0};for(auto e:edges)if(e-accepted.back()>=int(sr*.018)&&n-e>=int(sr*.012))accepted.push_back(e);
+    accepted.push_back(n);
+    int lastDst=0;
+    for(size_t k=0;k+1<accepted.size();++k){
+        int l=accepted[k],r=accepted[k+1],d=lastDst,e=k+2==accepted.size()?m:int(std::lround(r*ratio));
+        e=std::clamp(e,d,m);lastDst=e;if(e<=d)continue;
+        int sl=r-l,dl=e-d;int preserve=std::min({int(.012*sr),sl/3,dl/3});
+        for(size_t c=0;c<a.size();++c)std::copy_n(a[c].begin()+l,preserve,out[c].begin()+d);
+        stretchTail(a,out,l+preserve,sl-preserve,d+preserve,dl-preserve,sr);
+        if(k>0){
+            int fade=std::min({d,l,int(.002*sr)});
+            for(size_t c=0;c<a.size();++c)for(int j=0;j<fade;++j){double w=.5-.5*std::cos(pi*(j+1)/(fade+1));out[c][d-fade+j]=float((1-w)*out[c][d-fade+j]+w*a[c][l-fade+j]);}
+        }
+    }
+    return out;
 }
 Audio render(const Audio& a,const std::vector<Hit>& hits,double sr,const Settings& s){
     if(!good(a)||hits.empty()||sr<8000)return a;

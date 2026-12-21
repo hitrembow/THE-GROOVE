@@ -4,6 +4,7 @@ namespace groove {
 struct PatternHit { double beat=0; float gain=1; bool locked=false; int voice=-1; };
 struct RhythmPattern { std::vector<PatternHit> hits; double beats=4; bool learned=false; };
 RhythmPattern transferPattern(const Audio&,double sr,double bpm,Instrument,const NeuralSeparation* separation=nullptr);
+RhythmPattern fitPatternLength(const RhythmPattern&,int bars);
 RhythmPattern generatePattern(Instrument,int bars,double density,double complexity,double groove,uint32_t seed,const RhythmPattern& preserve={},int style=0);
 Audio renderPatternBank(const std::vector<Audio>& shots,double sr,double bpm,const RhythmPattern&,int exactSamples=0);
 std::vector<Audio> slicePattern(const Audio&,double sr,const std::vector<Hit>&);

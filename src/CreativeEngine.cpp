@@ -27,9 +27,15 @@ RhythmPattern transferPattern(const Audio& a,double sr,double bpm,Instrument ins
  }
  else {h=detect(a,sr,Profile::Auto,75);classifyInstruments(a,sr,h,true);if(inst!=Instrument::All)h.erase(std::remove_if(h.begin(),h.end(),[&](auto& q){return !instrumentMatches(inst,q.instrument);}),h.end());}
  std::stable_sort(h.begin(),h.end(),[](auto& l,auto&r){return l.sample<r.sample;});
- float peak=0;for(auto& q:h){float v=rmsAt(*x,q.sample,int(.025*sr));if(q.sample/beatSamples>=p.beats||(!p.hits.empty()&&q.sample/beatSamples-p.hits.back().beat<(inst==Instrument::HandDrum?.014*sr/beatSamples:.008)))continue;p.hits.push_back({q.sample/beatSamples,v,false});peak=std::max(peak,v);}
+ float peak=0;for(auto& q:h){float v=rmsAt(*x,q.sample,int(.025*sr));if(q.sample/beatSamples>=p.beats||(!p.hits.empty()&&q.sample/beatSamples-p.hits.back().beat<(sep&&sep->grouped?1./beatSamples:inst==Instrument::HandDrum?.014*sr/beatSamples:.008)))continue;p.hits.push_back({q.sample/beatSamples,v,false});peak=std::max(peak,v);}
  if(peak>1e-8f)for(auto& q:p.hits)q.gain=std::clamp(q.gain/peak,.06f,1.f);
  return p;
+}
+RhythmPattern fitPatternLength(const RhythmPattern& in,int bars){
+ RhythmPattern out;out.beats=std::clamp(bars,1,8)*4.;out.learned=in.learned;
+ if(in.beats<=0||in.hits.empty())return out;
+ for(double base=0;base<out.beats;base+=in.beats)for(auto h:in.hits){h.beat+=base;if(h.beat>=0&&h.beat<out.beats)out.hits.push_back(h);}
+ return out;
 }
 RhythmPattern generatePattern(Instrument inst,int bars,double density,double complexity,double gr,uint32_t seed,const RhythmPattern& keep,int style){
  RhythmPattern p;p.beats=std::clamp(bars,1,8)*4;auto k=modelIndex(inst);p.learned=k>=0&&pattern09::sources[k]>=3;

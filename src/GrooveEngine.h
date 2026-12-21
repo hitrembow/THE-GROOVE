@@ -39,6 +39,12 @@ struct Hit {
     float gain=1.f;
     std::array<float,15> classPresence{};
     int regionBegin=-1,regionEnd=-1,regionFadeIn=0,regionFadeOut=0; // source-space atomic event
+    uint64_t eventId=0; // stable through moves, undo and classification
+    int sourceSlot=-1; // immutable estimated audio ownership, not display category
+    bool muted=false,manualPosition=false;
+    std::string customName;
+    float attackRms=0;
+    double gridOffsetMs=0;
 };
 struct StemTiming {
     double swing=58,strength=85,humanize=0;
@@ -57,6 +63,7 @@ struct Settings {
     std::array<bool,size_t(Instrument::Count)> removed{};
     std::array<float,size_t(Instrument::Count)> stemGain=[] {std::array<float,size_t(Instrument::Count)> g{};g.fill(1.f);return g;}();
     float removeAmount=1.f;bool protectOthers=true;Instrument soloInstrument=Instrument::All;
+    uint64_t soloEvent=0;
     Instrument applyTo=Instrument::All;
     Preset preset = Preset::Underground;
     uint32_t seed = 41;
@@ -73,5 +80,6 @@ bool structuralHit(const Hit&,double sr,double bpm);
 void markStructuralHits(std::vector<Hit>&,double sr,double bpm);
 double offsetMs(const Hit&, std::size_t hitIndex, double sr, const Settings&);
 std::vector<int> targets(const std::vector<Hit>&, int length, double sampleRate, const Settings&);
+Audio adaptTempo(const Audio&,double sr,double sourceBpm,double outputBpm,const std::vector<int>& anchors={});
 Audio render(const Audio&, const std::vector<Hit>&, double sr, const Settings&);
 }
