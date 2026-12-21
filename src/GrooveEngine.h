@@ -38,6 +38,7 @@ struct Hit {
     Instrument acousticSubtype=Instrument::Unknown;
     float gain=1.f;
     std::array<float,15> classPresence{};
+    int regionBegin=-1,regionEnd=-1,regionFadeIn=0,regionFadeOut=0; // source-space atomic event
 };
 struct StemTiming {
     double swing=58,strength=85,humanize=0;

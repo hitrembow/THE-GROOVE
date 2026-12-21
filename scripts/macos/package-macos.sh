@@ -5,7 +5,7 @@
 # APP_SIGN_ID, INSTALLER_SIGN_ID, NOTARY_PROFILE. No credentials in this repo.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-version=0.9.9
+version=0.9.10
 builddir="${1:-build}"
 outdir="$PWD/installer-output"
 stage="$outdir/payload"

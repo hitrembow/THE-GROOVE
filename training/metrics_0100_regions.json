@@ -1,0 +1,147 @@
+{
+  "scope": "Post-hoc recorded source-space diagnostic, known onset(s) seeded along with real detector candidates; not recognition F1 or independent loop benchmark. Repeated real shots at 65/115 ms, 75% gain, 44.1/48 kHz. No audio assets included.",
+  "families": {
+    "Conga/Bongo single": {
+      "count": 14,
+      "raw": 112,
+      "regions": 14,
+      "exact_number": 14,
+      "second_retained": 0,
+      "valid": 14,
+      "median_residue_energy_ratio": 3.831435e-07,
+      "max_residue_energy_ratio": 1.5386e-05
+    },
+    "Conga/Bongo double": {
+      "count": 14,
+      "raw": 151,
+      "regions": 28,
+      "exact_number": 14,
+      "second_retained": 14,
+      "valid": 14,
+      "median_residue_energy_ratio": 1.86495e-07,
+      "max_residue_energy_ratio": 5.50013e-06
+    },
+    "Kick single": {
+      "count": 14,
+      "raw": 143,
+      "regions": 14,
+      "exact_number": 14,
+      "second_retained": 0,
+      "valid": 14,
+      "median_residue_energy_ratio": 8.662850000000001e-07,
+      "max_residue_energy_ratio": 2.21682e-05
+    },
+    "Kick double": {
+      "count": 14,
+      "raw": 208,
+      "regions": 28,
+      "exact_number": 14,
+      "second_retained": 14,
+      "valid": 14,
+      "median_residue_energy_ratio": 4.465995e-07,
+      "max_residue_energy_ratio": 3.65192e-06
+    },
+    "Hats single": {
+      "count": 14,
+      "raw": 74,
+      "regions": 15,
+      "exact_number": 13,
+      "second_retained": 0,
+      "valid": 14,
+      "median_residue_energy_ratio": 8.974909999999999e-07,
+      "max_residue_energy_ratio": 1.49184e-05
+    },
+    "Hats double": {
+      "count": 14,
+      "raw": 107,
+      "regions": 29,
+      "exact_number": 12,
+      "second_retained": 13,
+      "valid": 14,
+      "median_residue_energy_ratio": 4.595955e-07,
+      "max_residue_energy_ratio": 6.47049e-06
+    },
+    "Shaker/Tambourine single": {
+      "count": 10,
+      "raw": 48,
+      "regions": 15,
+      "exact_number": 5,
+      "second_retained": 0,
+      "valid": 10,
+      "median_residue_energy_ratio": 1.66237e-06,
+      "max_residue_energy_ratio": 2.18785e-05
+    },
+    "Shaker/Tambourine double": {
+      "count": 10,
+      "raw": 79,
+      "regions": 31,
+      "exact_number": 4,
+      "second_retained": 10,
+      "valid": 10,
+      "median_residue_energy_ratio": 6.949965e-07,
+      "max_residue_energy_ratio": 8.76076e-06
+    },
+    "Clap/Snare single": {
+      "count": 14,
+      "raw": 95,
+      "regions": 23,
+      "exact_number": 5,
+      "second_retained": 0,
+      "valid": 14,
+      "median_residue_energy_ratio": 2.98508e-11,
+      "max_residue_energy_ratio": 4.49019e-05
+    },
+    "Clap/Snare double": {
+      "count": 14,
+      "raw": 134,
+      "regions": 39,
+      "exact_number": 6,
+      "second_retained": 10,
+      "valid": 14,
+      "median_residue_energy_ratio": 1.3705801e-10,
+      "max_residue_energy_ratio": 3.18071e-05
+    },
+    "Ghost single": {
+      "count": 14,
+      "raw": 108,
+      "regions": 21,
+      "exact_number": 7,
+      "second_retained": 0,
+      "valid": 14,
+      "median_residue_energy_ratio": 6.802475e-07,
+      "max_residue_energy_ratio": 0.000156948
+    },
+    "Ghost double": {
+      "count": 14,
+      "raw": 153,
+      "regions": 30,
+      "exact_number": 8,
+      "second_retained": 6,
+      "valid": 14,
+      "median_residue_energy_ratio": 3.17285e-07,
+      "max_residue_energy_ratio": 4.78943e-05
+    },
+    "Toms single": {
+      "count": 14,
+      "raw": 223,
+      "regions": 14,
+      "exact_number": 14,
+      "second_retained": 0,
+      "valid": 14,
+      "median_residue_energy_ratio": 4.45184e-06,
+      "max_residue_energy_ratio": 7.0749e-06
+    },
+    "Toms double": {
+      "count": 14,
+      "raw": 285,
+      "regions": 29,
+      "exact_number": 13,
+      "second_retained": 14,
+      "valid": 14,
+      "median_residue_energy_ratio": 2.70601e-06,
+      "max_residue_energy_ratio": 4.73324e-06
+    }
+  },
+  "structural_tests": "All seven editing families, 44.1 and 48 kHz, shared move/export, exact bypass, delete, duplicate, complementary overlap, loop edge",
+  "source_model": "0.9.9 weights unchanged"
+}

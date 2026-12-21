@@ -1,4 +1,5 @@
 #include "OffgridEngine.h"
+#include "EventRegions.h"
 #include "RealDrum08.h"
 #include "RealDrum09.h"
 #include "RealMask08.h"
@@ -417,16 +418,8 @@ NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,Neur
             }
         }
         for(int k:ids)clear(k);
-        std::stable_sort(hits.begin(),hits.end(),[](auto& a,auto& b){return a.sample<b.sample;});
-        std::vector<Hit> unique;
-        for(auto h:hits){
-            if(!unique.empty()&&h.sample-unique.back().sample<.012*sr){
-                bool protect=h.intrinsicGridLock||unique.back().intrinsicGridLock;
-                if(h.instrumentConfidence>unique.back().instrumentConfidence)unique.back()=h;
-                unique.back().intrinsicGridLock=protect;
-            }else unique.push_back(h);
-        }
-        if(!unique.empty()){r.stems[dest]=std::move(a);r.hits[dest]=std::move(unique);r.supported[dest]=true;}
+        buildEventRegions(a,sr,hits);
+        if(!hits.empty()){r.stems[dest]=std::move(a);r.hits[dest]=std::move(hits);r.supported[dest]=true;}
     };
     combine({0,1,2},2,Instrument::HiHat);
     combine({6,7},6,Instrument::HandDrum);
@@ -435,34 +428,35 @@ NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,Neur
     // using complementary raised-cosine ownership; tails aren't independent
     // sources, so overlapped ghost/main strikes remain approximate.
     if(r.supported[4]){
-        auto combined=r.stems[4];auto events=r.hits[4];std::vector<Hit> kept;
+        auto combined=r.stems[4];auto kept=r.hits[4];
         auto rms=[&](int lo,int hi){double en=0;int ct=0;for(auto& c:combined)for(int j=std::max(0,lo);j<std::min(n,hi);++j){en+=double(c[j])*c[j];++ct;}return std::sqrt(en/std::max(1,ct));};
-        const int attack=std::max(1,int(.012*sr)),guard=int(.075*sr);
-        for(auto h:events){
-            if(!kept.empty()&&h.sample-kept.back().sample<guard){
-                double before=rms(h.sample-attack,h.sample),after=rms(h.sample,h.sample+attack);
-                if(after<before*1.35)continue;
-            }
-            kept.push_back(h);
-        }
+        const int attack=std::max(1,int(.012*sr));
         const double beat=sr*60/bpm;
         double mainPeak=0;for(auto h:kept)if(std::abs(h.sample-std::round(h.sample/beat)*beat)<=.022*sr)mainPeak=std::max(mainPeak,rms(h.sample,h.sample+attack));
         std::vector<Hit> main,ghost;
         std::vector<float> ownership(n,0.f);
+        std::vector<bool> ghosts;
+        for(auto& h:kept){
+            double distance=std::abs(h.sample-std::round(h.sample/beat)*beat);
+            ghosts.push_back(distance>.022*sr||(mainPeak>0&&rms(h.sample,h.sample+attack)<mainPeak*.22));
+        }
         for(size_t i=0;i<kept.size();++i){
-            auto h=kept[i];double distance=std::abs(h.sample-std::round(h.sample/beat)*beat);
-            bool isGhost=distance>.022*sr||(mainPeak>0&&rms(h.sample,h.sample+attack)<mainPeak*.22);
+            auto h=kept[i];bool isGhost=ghosts[i];
             h.instrument=isGhost?Instrument::ClapGhost:Instrument::Clap;h.intrinsicGridLock=!isGhost;
-            (isGhost?ghost:main).push_back(h);
-            if(!isGhost)continue;
-            int lo=std::max(0,h.sample-int(.004*sr)),hi=i+1<kept.size()?std::max(lo,kept[i+1].sample-int(.004*sr)):n;
-            int fade=std::max(1,std::min(int(.004*sr),(hi-lo)/2));
-            for(int j=lo;j<hi;++j){
-                double t=std::clamp(double(j-lo)/fade,0.,1.);
-                if(i+1<kept.size())t=std::min(t,std::clamp(double(hi-1-j)/fade,0.,1.));
-                if(i==0&&h.sample==0)t=1.;
-                ownership[j]=std::max(ownership[j],float(.5-.5*std::cos(3.141592653589793*t)));
+            auto reg=eventRegion(h);
+            if(isGhost&&reg.valid(n))for(int j=reg.begin;j<reg.end;++j)ownership[j]=std::min(1.f,ownership[j]+eventRegionWeight(reg,j));
+            // The ghost/main split already applies the shared taper where
+            // different lanes meet; do not taper those samples a second time.
+            bool mixed=std::any_of(ghosts.begin(),ghosts.end(),[&](bool g){return g!=isGhost;});
+            if(mixed){
+                bool sameBefore=i>0&&ghosts[i-1]==isGhost&&kept[i-1].regionEnd>h.regionBegin;
+                bool sameAfter=i+1<kept.size()&&ghosts[i+1]==isGhost&&kept[i+1].regionBegin<h.regionEnd;
+                bool beforeOther=i>0&&ghosts[i-1]!=isGhost&&kept[i-1].regionEnd>h.regionBegin;
+                bool afterOther=i+1<kept.size()&&ghosts[i+1]!=isGhost&&kept[i+1].regionBegin<h.regionEnd;
+                if(beforeOther||(isGhost&&!sameBefore))h.regionFadeIn=0;
+                if(afterOther||(isGhost&&!sameAfter))h.regionFadeOut=0;
             }
+            (isGhost?ghost:main).push_back(h);
         }
         clear(4);clear(5);
         // All-ghost or all-main has no split, so exact source estimate remains.
@@ -477,11 +471,13 @@ NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,Neur
     // Only clearly low, body-bearing toms are exposed. Uncertain tom energy
     // stays in residual, not relabelled as a hand drum.
     if(r.supported[10]){
+        buildEventRegions(r.stems[10],sr,r.hits[10]);
         auto& hits=r.hits[10];hits.erase(std::remove_if(hits.begin(),hits.end(),[&](const Hit& h){
             auto f=instrumentFeatures(r.stems[10],sr,h.sample);
             return h.instrumentConfidence<.65f||f[8]>std::log10(280.)||f[18]<std::log10(.62)||f[13]<-2.2;
         }),hits.end());if(hits.empty())clear(10);
     }
+    for(int k:{3,9})if(r.supported[k])buildEventRegions(r.stems[k],sr,r.hits[k]);
     for(int k:{8,11,12,13,14})clear(k);
     double total=0;for(auto& c:source)for(float v:c)total+=double(v)*v;
     for(int k=0;k<15;++k){double en=0;if(r.supported[k])for(auto& c:r.stems[k])for(float v:c)en+=double(v)*v;r.energyRatio[k]=float(en/(total+1e-20));}
@@ -536,27 +532,30 @@ std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSepara
 // Copy aligned, stereo-linked regions rather than warping an entire stem.
 // Only changed events are subtracted and re-added; untouched portions remain
 // bit-identical before mixing. The raised-cosine taper preserves continuity.
-static Audio editStem(const Audio& stem,const std::vector<Hit>& h,const std::vector<int>& dest,double sr){
+static Audio editStem(const Audio& stem,const std::vector<Hit>& h,const std::vector<int>& dest,double sr,const std::vector<Hit>& original){
     auto out=stem;const int n=int(stem[0].size());
     if(h.empty()||dest.size()!=h.size())return out;
+    // Legacy callers may supply raw hits without region metadata. Use the
+    // immutable analysis timeline, never edited/duplicated/deleted markers.
+    std::vector<Hit> fallback;
     for(size_t k=0;k<h.size();++k){
         const auto& e=h[k];int delta=dest[k]-e.sample;
         if(!e.deleted&&!e.duplicate&&delta==0&&std::abs(e.gain-1.f)<1e-6f)continue;
-        int first=std::max(0,e.sample-int(.003*sr)),last=n;
-        for(auto& q:h)if(q.sample>e.sample&&!q.duplicate)last=std::min(last,std::max(first+1,q.sample-int(.003*sr)));
-        // Region extends into the decay, limited at the next actual attack.
-        const int fadeIn=std::max(1,std::min(int(.002*sr),e.sample-first));
-        const int fadeOut=std::max(1,std::min(int(.009*sr),(last-first)/3));
-        if(last<=first)continue;
-        for(int j=first;j<last;++j){
-            double in=first==0&&e.sample==0?1.:std::clamp(double(j-first)/fadeIn,0.,1.);
-            double tail=std::clamp(double(last-1-j)/fadeOut,0.,1.);
-            float w=float((.5-.5*std::cos(3.141592653589793*in))*(.5-.5*std::cos(3.141592653589793*tail)));
+        auto r=eventRegion(e);
+        if(!r.valid(n)){
+            if(fallback.empty()){fallback=original.empty()?h:original;buildEventRegions(stem,sr,fallback,false);}
+            auto it=std::find_if(fallback.begin(),fallback.end(),[&](const Hit& q){return q.sample==e.sample;});
+            if(it==fallback.end())continue;r=eventRegion(*it);
+        }
+        if(!r.valid(n))continue;
+        for(int j=r.begin;j<r.end;++j){
+            float w=eventRegionWeight(r,j);
+            float outWeight=(delta!=0||e.duplicate)?eventOutputWeight(r,j,n,sr):w;
             int target=(j+delta)%n;if(target<0)target+=n;
             for(size_t c=0;c<stem.size();++c){
                 float v=stem[c][j]*w;
                 if(!e.duplicate)out[c][j]-=v;
-                if(!e.deleted)out[c][target]+=v*std::clamp(e.gain,0.f,1.f);
+                if(!e.deleted)out[c][target]+=stem[c][j]*outWeight*std::clamp(e.gain,0.f,1.f);
             }
         }
     }
@@ -678,7 +677,7 @@ Audio renderIsolated(const Audio& a,const NeuralSeparation& r,const std::vector<
             changed|=dest.back()!=h.back().sample||h.back().deleted||h.back().duplicate||std::abs(h.back().gain-1.f)>1e-6f;
         }
         if(!changed&&!solo&&gain==1.f)continue;
-        Audio moved=changed?editStem(stem,h,dest,sr):stem;
+        Audio moved=changed?editStem(stem,h,dest,sr,r.hits[k]):stem;
         for(size_t c=0;c<a.size();++c)for(size_t i=0;i<a[c].size();++i){
             float v=moved[c][i]*gain;
             result[c][i]+=v-(solo?0.f:stem[c][i]);
