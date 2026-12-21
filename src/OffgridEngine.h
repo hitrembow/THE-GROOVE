@@ -16,6 +16,8 @@ std::vector<float> handDrumFrameScores096(const Audio&,double sr);
 std::vector<Hit> detectHandDrum096(const Audio&,double sr);
 std::vector<float> handDrumFrameScores097(const Audio&,double sr);
 std::vector<Hit> detectHandDrum097(const Audio&,double sr);
+struct KickEvidence098 { bool valid=false,allow=false; float maxScore=0; std::vector<int> samples; };
+KickEvidence098 analyseKickPresence098(const Audio&,double sr);
 struct NeuralSeparation {
     std::array<Audio,15> stems;
     std::array<std::vector<Hit>,15> hits;

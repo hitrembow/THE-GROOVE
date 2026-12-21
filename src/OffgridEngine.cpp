@@ -9,6 +9,7 @@
 #include "Recognition095.h"
 #include "HandDrum096.h"
 #include "HandDrum097.h"
+#include "Kick098.h"
 #include <cmath>
 #include <algorithm>
 #include <complex>
@@ -119,6 +120,7 @@ RecFeatures recognitionFeatures(const Event& x){
 #include "Recognition095Frontend.h"
 #include "HandDrum096Frontend.h"
 #include "HandDrum097Frontend.h"
+#include "Kick098Frontend.h"
 }
 float recognitionThreshold(Instrument inst){
     namespace m=real08::family;
@@ -196,6 +198,10 @@ std::vector<Hit> detectHandDrum097(const Audio& a,double sr){
     if(!valid(a,sr))return {};
     return denseHits097(dense097(a,sr),int(a[0].size()),sr);
 }
+// Independent kick-presence evidence. Does not change the default classifier
+// or source separator. When denied by the caller all existing kick routes
+// must use allowKick=false, including the dedicated-grid fallback.
+KickEvidence098 analyseKickPresence098(const Audio& a,double sr){return evidence098(a,sr);}
 NeuralSeparation separateExperimental(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity){
     NeuralSeparation r;
     // 0.8 mask frontend is calibrated at 44.1 kHz. Limit this beta to
