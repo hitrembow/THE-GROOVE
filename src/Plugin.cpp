@@ -462,7 +462,9 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
                 work->stage=3;
                 // Keep memory bounded for very high-rate audio; dedicated DSP is still available.
                 if(!work->cancel)work->separated=groove::separateExperimental(audio,rate,[&](float f){work->progress=int(f*100);return !work->cancel.load();},allow,sensitivity);
-#if GROOVE_EXPERIMENTAL_HANDDRUM096
+#if GROOVE_EXPERIMENTAL_HANDDRUM097
+                if(!work->cancel)work->separated=groove::groupHandDrumStems097(audio,rate,std::move(work->separated));
+#elif GROOVE_EXPERIMENTAL_HANDDRUM096
                 if(!work->cancel)work->separated=groove::groupHandDrumStems096(audio,rate,std::move(work->separated));
 #endif
                 // The coherent dedicated engine is a fallback when a model

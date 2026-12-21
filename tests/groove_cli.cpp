@@ -15,6 +15,10 @@ int main(int argc,char**argv){
  bool dense96=argc>1&&std::strcmp(argv[1],"--096-96")==0;
  bool dense=argc>1&&(std::strcmp(argv[1],"--096")==0||dense48||dense96);
  bool denseScores=argc>1&&std::strcmp(argv[1],"--096-scores")==0;
+ bool new48=argc>1&&std::strcmp(argv[1],"--097-48")==0;
+ bool new96=argc>1&&std::strcmp(argv[1],"--097-96")==0;
+ bool newDense=argc>1&&(std::strcmp(argv[1],"--097")==0||new48||new96);
+ bool newScores=argc>1&&std::strcmp(argv[1],"--097-scores")==0;
  bool hand=argc>1&&std::strcmp(argv[1],"--095")==0;
  bool next=argc>1&&std::strcmp(argv[1],"--094")==0;
  bool normalDetect=argc>1&&std::strcmp(argv[1],"--detect-default")==0;
@@ -24,7 +28,9 @@ int main(int argc,char**argv){
   if(n<8||n>44100u*60u)return 2;
   Audio a(2,std::vector<float>(n));
   for(auto& c:a)if(!std::cin.read(reinterpret_cast<char*>(c.data()),4*n))return 3;
-  if(denseScores){auto v=handDrumFrameScores096(a,44100);uint32_t count=v.size();std::cout.write(reinterpret_cast<char*>(&count),4);std::cout.write(reinterpret_cast<char*>(v.data()),4*v.size());}
+  if(newScores){auto v=handDrumFrameScores097(a,44100);uint32_t count=v.size();std::cout.write(reinterpret_cast<char*>(&count),4);std::cout.write(reinterpret_cast<char*>(v.data()),4*v.size());}
+  else if(newDense){auto hits=detectHandDrum097(a,new48?48000:new96?96000:44100);uint32_t count=hits.size();std::cout.write(reinterpret_cast<char*>(&count),4);for(auto&h:hits){uint32_t t=h.sample;std::cout.write(reinterpret_cast<char*>(&t),4);}}
+  else if(denseScores){auto v=handDrumFrameScores096(a,44100);uint32_t count=v.size();std::cout.write(reinterpret_cast<char*>(&count),4);std::cout.write(reinterpret_cast<char*>(v.data()),4*v.size());}
   else if(dense){auto hits=detectHandDrum096(a,dense48?48000:dense96?96000:44100);uint32_t count=hits.size();std::cout.write(reinterpret_cast<char*>(&count),4);for(auto&h:hits){uint32_t t=h.sample;std::cout.write(reinterpret_cast<char*>(&t),4);}}
   else if(hand){auto p=recogniseAt095Experimental(a,44100,0,n);std::cout.write(reinterpret_cast<char*>(p.data()),4*p.size());}
   else if(next){auto p=recogniseAt094Experimental(a,44100,0,n);std::cout.write(reinterpret_cast<char*>(p.data()),4*p.size());}

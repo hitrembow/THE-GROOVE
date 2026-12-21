@@ -8,6 +8,7 @@
 #include "Recognition094.h"
 #include "Recognition095.h"
 #include "HandDrum096.h"
+#include "HandDrum097.h"
 #include <cmath>
 #include <algorithm>
 #include <complex>
@@ -117,6 +118,7 @@ RecFeatures recognitionFeatures(const Event& x){
 #include "Recognition094Frontend.h"
 #include "Recognition095Frontend.h"
 #include "HandDrum096Frontend.h"
+#include "HandDrum097Frontend.h"
 }
 float recognitionThreshold(Instrument inst){
     namespace m=real08::family;
@@ -188,6 +190,11 @@ std::vector<float> handDrumFrameScores096(const Audio& a,double sr){return dense
 std::vector<Hit> detectHandDrum096(const Audio& a,double sr){
     if(!valid(a,sr))return {};
     return denseHits096(dense096(a,sr),int(a[0].size()),sr);
+}
+std::vector<float> handDrumFrameScores097(const Audio& a,double sr){return dense097(a,sr);}
+std::vector<Hit> detectHandDrum097(const Audio& a,double sr){
+    if(!valid(a,sr))return {};
+    return denseHits097(dense097(a,sr),int(a[0].size()),sr);
 }
 NeuralSeparation separateExperimental(const Audio& a,double sr,const std::function<bool(float)>& progress,bool allowKick,double sensitivity){
     NeuralSeparation r;
@@ -288,7 +295,7 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
 }
 // Experimental adapter: combine only stems already supported by the separation
 // engine. No extra spectral energy is taken from other tracks or the residual.
-NeuralSeparation groupHandDrumStems096(const Audio& source,double sr,NeuralSeparation r){
+static NeuralSeparation groupHandDrumStems(const Audio& source,double sr,NeuralSeparation r,bool candidate097){
     if(!r.valid||!valid(source,sr)||(!r.supported[6]&&!r.supported[7]))return r;
     const auto n=source[0].size();
     Audio group(source.size(),std::vector<float>(n,0.f));std::vector<Hit> candidates;
@@ -299,7 +306,7 @@ NeuralSeparation groupHandDrumStems096(const Audio& source,double sr,NeuralSepar
     }
     // Family score supplements legacy candidates only where the existing
     // isolated stem actually has local energy. Never cut the original mixture.
-    auto detected=detectHandDrum096(source,sr);
+    auto detected=candidate097?detectHandDrum097(source,sr):detectHandDrum096(source,sr);
     const int span=std::max(1,int(.035*sr)),near=std::max(1,int(.014*sr));
     for(auto h:detected){
         double local=0,mix=0;for(size_t c=0;c<source.size();++c)for(int j=h.sample;j<std::min(int(n),h.sample+span);++j){local+=double(group[c][j])*group[c][j];mix+=double(source[c][j])*source[c][j];}
@@ -321,6 +328,12 @@ NeuralSeparation groupHandDrumStems096(const Audio& source,double sr,NeuralSepar
     r.stems[6]=std::move(group);r.energyRatio[6]=float(en/(total+1e-20));r.hits[6]=std::move(merged);r.supported[6]=true;
     r.stems[7]=Audio(source.size(),std::vector<float>(n));r.energyRatio[7]=0;r.hits[7].clear();r.supported[7]=false;
     return r;
+}
+NeuralSeparation groupHandDrumStems096(const Audio& source,double sr,NeuralSeparation r){
+    return groupHandDrumStems(source,sr,std::move(r),false);
+}
+NeuralSeparation groupHandDrumStems097(const Audio& source,double sr,NeuralSeparation r){
+    return groupHandDrumStems(source,sr,std::move(r),true);
 }
 bool supportsInstrument(const NeuralSeparation& r,Instrument inst){
     if(!r.valid)return false;

@@ -14,6 +14,8 @@ std::array<float,17> recogniseAt095Experimental(const Audio&,double sr,int onset
 // Research-only grouped detector, 220-sample frame hop at 44.1kHz.
 std::vector<float> handDrumFrameScores096(const Audio&,double sr);
 std::vector<Hit> detectHandDrum096(const Audio&,double sr);
+std::vector<float> handDrumFrameScores097(const Audio&,double sr);
+std::vector<Hit> detectHandDrum097(const Audio&,double sr);
 struct NeuralSeparation {
     std::array<Audio,15> stems;
     std::array<std::vector<Hit>,15> hits;
@@ -25,6 +27,7 @@ NeuralSeparation separateExperimental(const Audio&,double sr,const std::function
 // Research adapter. Keeps non-hand stems byte-for-byte unchanged, combines
 // supported conga/bongo masks, and supplements the shared hit timeline.
 NeuralSeparation groupHandDrumStems096(const Audio&,double sr,NeuralSeparation);
+NeuralSeparation groupHandDrumStems097(const Audio&,double sr,NeuralSeparation);
  // Timelines are per separated stem; coincident instruments may be edited independently.
 std::vector<Hit> isolatedHits(const NeuralSeparation&);
 std::vector<int> isolatedTargets(const std::vector<Hit>&,const NeuralSeparation&,int length,double sr,const Settings&);
