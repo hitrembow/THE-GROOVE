@@ -27,7 +27,9 @@ class Processor final:public juce::AudioProcessor {
     groove::Audio audition,previousAudition;
     double previousCursor=0;
     int transitionLeft=0,transitionTotal=0;
-    double sourceRate=48000,hostRate=48000,cursor=0;
+    double sourceRate=48000,cursor=0;
+    static_assert(std::atomic<double>::is_always_lock_free,"hostRate must be lock-free");
+    std::atomic<double> hostRate{48000.0};
     bool playing=false,loopPlayback=true;
     std::atomic<double> hostTempo{0.};
     std::atomic<int> viewPreference{0},movePreference{0};
@@ -35,7 +37,7 @@ class Processor final:public juce::AudioProcessor {
 public:
     Processor():AudioProcessor(BusesProperties().withOutput("Output",juce::AudioChannelSet::stereo(),true)) {}
     const juce::String getName() const override{return "The Groove";}
-    void prepareToPlay(double sr,int) override{hostRate=sr;}
+    void prepareToPlay(double sr,int) override{hostRate.store(sr,std::memory_order_relaxed);}
     void releaseResources() override{}
     bool isBusesLayoutSupported(const BusesLayout& l)const override{return l.getMainOutputChannelSet()==juce::AudioChannelSet::stereo();}
     void processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBuffer&) override{
@@ -45,6 +47,7 @@ public:
         hostTempo.store(tempo,std::memory_order_relaxed);
         const juce::SpinLock::ScopedTryLockType guard(lock);
         if(!guard.isLocked()||!playing||audition.empty())return;
+        const double currentHostRate=hostRate.load(std::memory_order_relaxed);
         const int length=int(audition[0].size());
         for(int i=0;i<buffer.getNumSamples();++i){
             if(cursor>=length){if(loopPlayback)cursor=std::fmod(cursor,double(length));else{playing=false;cursor=0;break;}}
@@ -58,8 +61,8 @@ public:
                     value=old[j]*(1-w)+value*w;
                 }
                 buffer.setSample(c,i,value);
-            }cursor+=sourceRate/std::max(1.,hostRate);
-            if(transitionLeft>0){--transitionLeft;previousCursor+=sourceRate/std::max(1.,hostRate);if(!previousAudition.empty()&&previousCursor>=previousAudition[0].size())previousCursor=std::fmod(previousCursor,double(previousAudition[0].size()));}
+            }cursor+=sourceRate/std::max(1.,currentHostRate);
+            if(transitionLeft>0){--transitionLeft;previousCursor+=sourceRate/std::max(1.,currentHostRate);if(!previousAudition.empty()&&previousCursor>=previousAudition[0].size())previousCursor=std::fmod(previousCursor,double(previousAudition[0].size()));}
         }
     }
     double getHostTempo()const{return hostTempo.load(std::memory_order_relaxed);}
@@ -68,7 +71,7 @@ public:
         const juce::SpinLock::ScopedLockType guard(lock);
         bool keep=playing&&!audition.empty()&&!copy.empty()&&sourceRate==sr;
         double frac=keep?cursor/std::max<size_t>(1,audition[0].size()):0.;
-        if(keep){previousAudition.swap(audition);previousCursor=cursor;transitionTotal=transitionLeft=std::max(1,int(hostRate*.004));}
+        if(keep){previousAudition.swap(audition);previousCursor=cursor;transitionTotal=transitionLeft=std::max(1,int(hostRate.load(std::memory_order_relaxed)*.004));}
         else transitionLeft=0;
         audition.swap(copy);sourceRate=sr;if(!keep){cursor=0;playing=false;}else cursor=std::min(.999999,std::max(0.,frac))*audition[0].size();
     }
@@ -95,6 +98,8 @@ public:
     int preferredView()const{return viewPreference.load();}
     int preferredMove()const{return movePreference.load();}
     bool preferredSync()const{return syncPreference.load();}
+    // Legacy 0x54473131: view, movement and sync preferences only.
+    // Audio, analysis results and edits are not serialized by this format.
     void getStateInformation(juce::MemoryBlock& b)override{b.reset();juce::MemoryOutputStream o(b,false);o.writeInt(0x54473131);o.writeInt(preferredView());o.writeInt(preferredMove());o.writeBool(preferredSync());}
     void setStateInformation(const void* data,int bytes)override{if(!data||bytes<13)return;juce::MemoryInputStream i(data,size_t(bytes),false);if(i.readInt()!=0x54473131)return;int v=i.readInt(),m=i.readInt();bool sync=i.readBool();savePreferences(std::clamp(v,0,2),std::clamp(m,0,2),sync);}
 };
@@ -622,7 +627,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
 #endif
                 // The coherent dedicated engine is a fallback when a model
                 // did not support a kick/clap stem, not a second subtraction.
-                if(work->separated.valid){
+                if(!work->cancel.load() && work->separated.valid){
                     for(int k:{9,4}){
                         auto& sep=work->separated;
                         auto inst=groove::modelClasses[k];
