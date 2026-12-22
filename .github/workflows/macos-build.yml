@@ -29,7 +29,8 @@ jobs:
           for ext in vst3 component; do
             bundle=$(find build -type d -name "The Groove.$ext" -print -quit)
             test -n "$bundle"
-            lipo -verify_arch x86_64 arm64 "$bundle/Contents/MacOS/The Groove"
+            lipo "$bundle/Contents/MacOS/The Groove" -archs
+            lipo "$bundle/Contents/MacOS/The Groove" -verify_arch x86_64 arm64
           done
       - name: Package
         shell: bash
