@@ -1,0 +1,7 @@
+# TG-0914-DESIGN-BASS-001
+Status: conceptual read-only prototype, not implemented. No audio removal, processBlock changes, model changes or production Instrument enum changes.
+Fixtures: tests/fixtures/audio/tg-0914/bass-sub/{kick,bass-sub,toms,congas,mixtures,negative}/.
+Combine low-band energy, F0 confidence, harmonic continuity, autocorrelation, attack/sustain/decay, pitch evolution and existing hit context. Multiresolution windows 40–200 ms are research candidates, not fixed parameters. Permit overlapping kick/bass regions; no mutually exclusive assumption. Uncertain classification remains unknown.
+Conceptual BassAnalysisInput: originalAudio, sampleRate, detectedHits, analysisConfig. BassAnalysisReport: regions, start/end sample, estimatedF0Hz, tonalConfidence, harmonicContinuity, transientScore, bassConfidence, competingInstrument, classification.
+Cases BASS-001 sine sub; 002 rolling bass; 003 organ; 004 saturated; 005 short notes; 006 sidechain; 007 kick; 008 long kick; 009 tuned tom; 010 low conga; 011 kick+bass; 012 tom+bass; 013 negative tops; 014 tops+bass; 015 weak fundamental; 016 known-stem electronic track.
+Metrics: precision/recall/F1, FP by kick/tom/conga, F0 error, temporal coverage, runtime and peak memory. Annotate intervals and overlapping sources. Evaluate held-out examples. Future optional offline HTDemucs/RoFormer research only after detector validation, licensing and artifact/runtime assessment. No integration authorized.
