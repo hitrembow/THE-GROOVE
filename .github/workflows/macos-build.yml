@@ -1,0 +1,53 @@
+name: macOS plugin build
+on:
+  workflow_dispatch:
+  push:
+    branches: [development-0.9.13]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/macos-build.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+      - name: Build
+        run: cmake --build build --config Release --parallel 3
+      - name: Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Verify plugin architectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          for ext in vst3 component; do
+            bundle=$(find build -type d -name "The Groove.$ext" -print -quit)
+            test -n "$bundle"
+            lipo "$bundle/Contents/MacOS/The Groove" -archs
+            lipo "$bundle/Contents/MacOS/The Groove" -verify_arch x86_64 arm64
+          done
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p 'stage/Library/Audio/Plug-Ins/VST3' 'stage/Library/Audio/Plug-Ins/Components' dist
+          vst=$(find build -type d -name 'The Groove.vst3' -print -quit)
+          au=$(find build -type d -name 'The Groove.component' -print -quit)
+          test -n "$vst" && test -n "$au"
+          ditto "$vst" 'stage/Library/Audio/Plug-Ins/VST3/The Groove.vst3'
+          ditto "$au" 'stage/Library/Audio/Plug-Ins/Components/The Groove.component'
+          codesign --force --deep --sign - 'stage/Library/Audio/Plug-Ins/VST3/The Groove.vst3'
+          codesign --force --deep --sign - 'stage/Library/Audio/Plug-Ins/Components/The Groove.component'
+          pkgbuild --root stage --identifier audio.offgrid.thegroove --install-location / 'dist/The-Groove-0.9.13-macOS-universal.pkg'
+          ditto -c -k --keepParent stage/Library/Audio/Plug-Ins dist/The-Groove-plugins.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: The-Groove-0.9.13-macOS-universal
+          path: dist/
+          if-no-files-found: error
