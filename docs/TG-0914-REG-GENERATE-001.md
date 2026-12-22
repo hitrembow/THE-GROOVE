@@ -1,0 +1,7 @@
+# TG-0914-REG-GENERATE-001
+Status: proposed, not executed. Baseline development-0.9.13.
+Evaluate detection, classification and one-shot rendering separately. Fixtures: tests/fixtures/audio/tg-0914/generate/. Use all eligible annotated loops, not just 32. Groups: conga, bongo, mixed hand drums, tops, competing tom/kick, negatives, ghost notes/articulations, controlled mixtures. Split by source/sample family to avoid leakage.
+Ground truth: loop/event ID, sample/time ms, instrument, articulation, relative velocity if reliable, ghost/overlap flags, annotation confidence.
+One-to-one matching within 3/5/10/20 ms; maximize matched count then minimize timing error; 10 ms proposed primary. Report TP/FP/FN, precision TP/(TP+FP), recall TP/(TP+FN), F1 harmonic mean, median/mean/P95 absolute timing error, signed bias, FP/bar, ghost recall, velocity correlation, confusion matrix, duplicate count. Report undefined denominators as N/A. Report per family and aggregate, negatives separately.
+Proposed targets (not achieved): precision/recall >=95%, F1 >=0.95, median error <3 ms, P95 <=10 ms. User's ~90% is not validated.
+Cases GEN-001 conga; 002 bongo; 003 mixed; 004 ghost; 005 hats; 006 toms; 007 negatives; 008 overlap; 009 saturation; 010 reverb; 011 delay; 012 off-grid; 013 articulations; 014 velocity; 015 one-shot; 016 voice bank; 017 duplicates; 018 fixed-seed determinism. Preserve protected tests.
