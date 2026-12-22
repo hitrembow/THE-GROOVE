@@ -2,7 +2,7 @@ name: macOS plugin build
 on:
   workflow_dispatch:
   push:
-    branches: [development-0.9.13]
+    branches: [development-0.9.13, audit/tg-0913-hostrate]
     paths:
       - 'src/**'
       - 'tests/**'
