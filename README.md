@@ -1,4 +1,4 @@
-# The Groove — OFFGRID Audio 0.9.12 development beta
+# The Groove — OFFGRID Audio 0.9.13 development beta
 
 Private experimental beta based on 0.9.2, with grouped separation and simplified
 editing taxonomy, kick evidence, separate main/ghost clap/snare lanes, and
@@ -21,3 +21,5 @@ CMake 3.22+ and JUCE 8.0.6. For portable DSP only: cmake -S . -B build
 macOS CI builds arm64 VST3/AU and validates an explicitly non-notarized
 development installer. Does not alter system security; Apple Developer ID
 notarization requires real certificates.
+
+0.9.13 adds the producer-confirmed Conga / Bongo only fallback. See KNOWN_HAND_0103.md; the automatic 0.9.12 path is unchanged.

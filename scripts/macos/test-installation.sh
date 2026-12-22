@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 out="$PWD/installer-output"
 pkg="$(cat "$out/package-path.txt")"
 {
-  echo "OFFGRID Audio — The Groove 0.9.12 CI validation"
+  echo "OFFGRID Audio — The Groove 0.9.13 CI validation"
   sw_vers; uname -m
   echo "Installer payload:"
   pkgutil --payload-files "$pkg"

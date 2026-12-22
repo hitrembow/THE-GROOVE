@@ -1,0 +1,29 @@
+{
+  "tested": 667,
+  "passed": {
+    "valid": 667,
+    "atomic": 667,
+    "source_slot": 667,
+    "move_changed": 667,
+    "finite_move": 667
+  },
+  "max_errors": {
+    "solo_error": 0,
+    "remove_energy": 0,
+    "bypass_error": 0
+  },
+  "events": 19438,
+  "regression": {
+    "valid": 1,
+    "count": 22,
+    "solo_error": 0,
+    "remove_energy": 0,
+    "bypass_error": 0,
+    "atomic": 1,
+    "source_slot": 1,
+    "move_changed": 1,
+    "finite_move": 1,
+    "extract_samples": 6007,
+    "move_energy_ratio": 0.971505214
+  }
+}
