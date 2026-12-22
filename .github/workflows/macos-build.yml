@@ -12,16 +12,25 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
       - name: Build
         run: cmake --build build --config Release --parallel 3
       - name: Tests
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Verify plugin architectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          for ext in vst3 component; do
+            bundle=$(find build -type d -name "The Groove.$ext" -print -quit)
+            test -n "$bundle"
+            lipo -verify_arch x86_64 arm64 "$bundle/Contents/MacOS/The Groove"
+          done
       - name: Package
         shell: bash
         run: |
@@ -34,10 +43,10 @@ jobs:
           ditto "$au" 'stage/Library/Audio/Plug-Ins/Components/The Groove.component'
           codesign --force --deep --sign - 'stage/Library/Audio/Plug-Ins/VST3/The Groove.vst3'
           codesign --force --deep --sign - 'stage/Library/Audio/Plug-Ins/Components/The Groove.component'
-          pkgbuild --root stage --identifier audio.offgrid.thegroove --install-location / 'dist/The-Groove-macOS-arm64.pkg'
+          pkgbuild --root stage --identifier audio.offgrid.thegroove --install-location / 'dist/The-Groove-macOS-universal.pkg'
           ditto -c -k --keepParent stage/Library/Audio/Plug-Ins dist/The-Groove-plugins.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: The-Groove-macOS-arm64
+          name: The-Groove-macOS-universal
           path: dist/
           if-no-files-found: error
