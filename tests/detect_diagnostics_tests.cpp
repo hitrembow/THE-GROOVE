@@ -47,7 +47,10 @@ static void swingCollisions(){
  for(int preset=0;preset<9;++preset)for(double swing:{50.,60.,75.}){
   Settings s;s.bpm=120;s.gridLock=true;s.independentTiming=true;
   s.globalTiming.preset=Preset(preset);s.globalTiming.swing=swing;s.globalTiming.strength=100;
-  auto dest=isolatedTargets(hits,r,n,sr,s);
+  std::vector<SwingEventDiagnostic> diagnostics;
+  auto dest=isolatedTargets(hits,r,n,sr,s,&diagnostics);
+  check(dest==isolatedTargets(hits,r,n,sr,s)&&diagnostics.size()==2);
+  for(size_t i=0;i<hits.size();++i){check(diagnostics[i].safeOffsetMs==(dest[i]-hits[i].sample)*1000./sr);check(diagnostics[i].regionBegin==hits[i].regionBegin&&diagnostics[i].regionEnd==hits[i].regionEnd);}
   int d0=dest[0]-hits[0].sample,d1=dest[1]-hits[1].sample;
   check(hits[0].regionEnd+d0<=hits[1].regionBegin+d1);
   auto out=renderIsolated(r.stems[6],r,hits,sr,s);
