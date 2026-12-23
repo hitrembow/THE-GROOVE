@@ -539,7 +539,7 @@ NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,Neur
             }
         }
         for(int k:ids)clear(k);
-        buildEventRegions(a,sr,hits,mergeDecay);
+        buildEventRegions(a,sr,hits,mergeDecay,!mergeDecay);
         if(!hits.empty()){r.stems[dest]=std::move(a);r.hits[dest]=std::move(hits);r.supported[dest]=true;}
     };
     combine({0,1,2},2,Instrument::HiHat,true);

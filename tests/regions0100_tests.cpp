@@ -4,6 +4,7 @@
 #include "OffgridEngine.h"
 #include "EventRegions.h"
 #include "StateJsonValidator.h"
+#include "StatePersistenceBridge.h"
 #include <cassert>
 #include <cmath>
 #include <algorithm>
@@ -100,6 +101,51 @@ int main(){
     assert(fields.hits[0].regionBegin==12&&fields.hits[0].regionEnd==40);
     assert(fields.hits[0].regionFadeIn==2&&fields.hits[0].regionFadeOut==4);
     assert(tgstate::preserveHitOnReconstruction(restored.markers[0],fields.hits[0]));
+    {
+        auto inactive=state;
+        inactive.wave.back()=1;
+        tgstate::Bytes independent,shared;
+        assert(tgstate::serialize(inactive,independent));
+        assert(tgstate::serialize(inactive,shared,true));
+        assert(shared.size()+inactive.wave.size()==independent.size());
+        auto parent=state;
+        parent.tabs.push_back({0,0,independent});
+        tgstate::Bytes withSecond;
+        assert(tgstate::serialize(parent,withSecond));
+        tgstate::State reopened;
+        assert(tgstate::deserialize(withSecond.data(),withSecond.size(),reopened));
+        std::array<tgstate::State,2> children;
+        std::array<bool,2> present{};
+        assert(tgstate::decodeSavedTabs(reopened,children,present));
+        assert(present[0]&&!present[1]&&children[0].wave==inactive.wave);
+        assert(children[0].markers[0].flags==marker.flags);
+        tgstate::SessionJsonFields childFields;
+        assert(tgstate::validateSessionJson(children[0].sessionJson,childFields));
+        assert(childFields.hits[0].manualMs==7.5&&childFields.hits[0].regionEnd==40);
+
+        parent.tabs={{0,1,shared}};
+        assert(tgstate::serialize(parent,withSecond));
+        assert(tgstate::deserialize(withSecond.data(),withSecond.size(),reopened));
+        assert(tgstate::decodeSavedTabs(reopened,children,present));
+        assert(children[0].wave==parent.wave);
+
+        parent.tabs={{0,0,independent},{1,2,shared}};
+        assert(tgstate::serialize(parent,withSecond));
+        assert(tgstate::deserialize(withSecond.data(),withSecond.size(),reopened));
+        assert(tgstate::decodeSavedTabs(reopened,children,present));
+        assert(present[0]&&present[1]&&children[0].wave==children[1].wave);
+        tgstate::State emptyParent;
+        emptyParent.sessionJson="{\"emptySession\":true,\"editCounter\":1,\"activeTab\":2,\"hits\":[]}";
+        emptyParent.tabs=parent.tabs;
+        assert(tgstate::serialize(emptyParent,withSecond));
+        assert(tgstate::deserialize(withSecond.data(),withSecond.size(),reopened));
+        assert(reopened.wave.empty()&&tgstate::decodeSavedTabs(reopened,children,present));
+        assert(present[0]&&present[1]&&children[0].wave==inactive.wave&&children[1].wave==inactive.wave);
+        parent.tabs={{0,2,shared}};
+        assert(!tgstate::decodeSavedTabs(parent,children,present));
+        parent.tabs={{0,0,tgstate::Bytes{1,2,3}}};
+        assert(!tgstate::decodeSavedTabs(parent,children,present));
+    }
     auto legacyJson=restored.sessionJson;
     const auto option=legacyJson.find(",\"quarterNoteSidechain\":true");
     assert(option!=std::string::npos);

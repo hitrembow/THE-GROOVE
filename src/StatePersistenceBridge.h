@@ -9,6 +9,25 @@
 
 namespace tgstate {
 
+inline bool decodeSavedTabs(const State& state,std::array<State,2>& decoded,
+                            std::array<bool,2>& present) {
+    std::array<State,2> result;
+    std::array<bool,2> found{};
+    const Bytes* previousWave=nullptr;
+    for(const auto& tab:state.tabs) {
+        if(tab.index>1||found[tab.index]||tab.waveRef>2) return false;
+        const Bytes* reference=tab.waveRef==1?&state.wave:tab.waveRef==2?previousWave:nullptr;
+        if(tab.waveRef&&(!reference||reference->empty())) return false;
+        auto& next=result[tab.index];
+        if(!deserialize(tab.data.data(),tab.data.size(),next,reference)||
+           next.legacyOnly||next.wave.empty()||!next.tabs.empty()) return false;
+        found[tab.index]=true;
+        previousWave=&next.wave;
+    }
+    decoded=std::move(result);present=found;
+    return true;
+}
+
 // Integration contract, declarations only. Implementations belong in a
 // subsequent change after auditing Plugin.cpp and its worker lifetimes.
 // One bridge per Processor. Never share a bridge between plugin instances.

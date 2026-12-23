@@ -96,6 +96,11 @@ struct Marker { std::uint64_t id=0,frame=0; std::uint32_t instrument=0; float ve
 // Legacy wire decoding remains permissive; integration must validate slot identity.
 constexpr bool validStemSlot(std::uint64_t id) noexcept { return id < ModelSlotInstrumentIds.size(); }
 struct Stem { std::uint64_t id=0,frames=0; std::uint32_t instrument=0,flags=0,channels=0; std::vector<float> planar; };
+// waveRef: 0 = embedded WAV, 1 = parent WAV, 2 = preceding saved tab's WAV.
+struct SavedTab {
+    std::uint32_t index=0, waveRef=0;
+    Bytes data;
+};
 struct State {
     Legacy preferences;
     bool legacyOnly=false;
@@ -103,6 +108,7 @@ struct State {
     std::vector<Marker> markers;
     std::vector<Stem> stems;
     std::string sessionJson;
+    std::vector<SavedTab> tabs;
 };
 inline bool audioSize(std::uint32_t channels,std::uint64_t frames,std::uint64_t& bytes) {
     if(!channels||channels>8||frames>MaxState/(4u*channels)) return false;
@@ -146,26 +152,34 @@ inline bool sessionEnvelope(const std::string& s) {
     auto first=s.find_first_not_of(" \t\r\n"),last=s.find_last_not_of(" \t\r\n");
     return first!=std::string::npos && s[first]=='{' && s[last]=='}';
 }
-inline bool appendBlock(Bytes& out,const char* name,const Bytes& payload) {
+inline bool appendBlock(Bytes& out,const char* name,const Bytes& payload,bool mandatory=true) {
     if(out.size()>MaxState-20||payload.size()>MaxState-20-out.size()) return false;
-    tag(out,name); put(out,1,2); put(out,1,2); put(out,payload.size(),8);
+    tag(out,name); put(out,1,2); put(out,mandatory?1:0,2); put(out,payload.size(),8);
     put(out,crc32(payload.data(),payload.size()),4);
     out.insert(out.end(),payload.begin(),payload.end()); return true;
 }
-inline bool serialize(const State& s,Bytes& result) {
+inline bool serialize(const State& s,Bytes& result,bool sharedWave=false) {
     if(s.preferences.view>2||s.preferences.move>2) return false;
     Bytes b; put(b,0x54473131u,4); put(b,s.preferences.view,4); put(b,s.preferences.move,4); put(b,s.preferences.sync,1);
     if(s.legacyOnly) {
-        if(!s.wave.empty()||!s.markers.empty()||!s.stems.empty()||!s.sessionJson.empty()) return false;
+        if(!s.wave.empty()||!s.markers.empty()||!s.stems.empty()||!s.sessionJson.empty()||!s.tabs.empty()||sharedWave) return false;
         result.swap(b); return true;
     }
-    if(!sessionEnvelope(s.sessionJson)||s.markers.size()>MaxMarkers||s.stems.size()>MaxStems) return false;
+    if(!sessionEnvelope(s.sessionJson)||s.markers.size()>MaxMarkers||s.stems.size()>MaxStems||s.tabs.size()>2||(sharedWave&&(s.wave.empty()||!s.tabs.empty()))) return false;
     const bool empty=s.wave.empty(); WaveInfo w; std::uint64_t decoded=0;
     if(empty) { if(!s.markers.empty()||!s.stems.empty()) return false; }
     else if(!waveInfo(s.wave.data(),s.wave.size(),w)||!audioSize(w.channels,w.frames,decoded)) return false;
     // Preflight all sizes before allocating output or block buffers.
     std::uint64_t total=33+20+4+s.sessionJson.size();
-    if(!empty) total+=20+8+s.wave.size()+20+4+32*s.markers.size()+20+4;
+    if(!empty) total+=20+8+(sharedWave?0:s.wave.size())+20+4+32*s.markers.size()+20+4;
+    if(!s.tabs.empty()){
+        total+=24;
+        std::set<std::uint32_t> tabIds;
+        for(const auto& tab:s.tabs){
+            if(total>MaxState-16||tab.index>1||tab.waveRef>2||!tabIds.insert(tab.index).second||tab.data.empty()||tab.data.size()>MaxState-total-16) return false;
+            total+=16+tab.data.size();
+        }
+    }
     std::set<std::uint64_t> ids;
     for(const auto& m:s.markers)
         if(m.frame>=w.frames||!ids.insert(m.id).second||!std::isfinite(m.velocity)||!std::isfinite(m.confidence)) return false;
@@ -179,32 +193,37 @@ inline bool serialize(const State& s,Bytes& result) {
     }
     if(total>MaxState) return false;
     b.reserve(static_cast<std::size_t>(total));
-    tag(b,"TGST"); put(b,1,2); put(b,0,2); put(b,total-33,8); put(b,empty?1:4,4);
+    tag(b,"TGST"); put(b,1,2); put(b,0,2); put(b,total-33,8); put(b,(empty?1:4)+(s.tabs.empty()?0:1),4);
     if(!empty) {
-        { Bytes p; p.reserve(8+s.wave.size()); put(p,s.wave.size(),8); p.insert(p.end(),s.wave.begin(),s.wave.end()); if(!appendBlock(b,"WAVE",p)) return false; }
+        { Bytes p; p.reserve(8+(sharedWave?0:s.wave.size())); put(p,sharedWave?0:s.wave.size(),8); if(!sharedWave)p.insert(p.end(),s.wave.begin(),s.wave.end()); if(!appendBlock(b,"WAVE",p)) return false; }
         { Bytes p; put(p,s.markers.size(),4); for(const auto& m:s.markers) { put(p,m.id,8); put(p,m.frame,8); put(p,m.instrument,4); putFloat(p,m.velocity); putFloat(p,m.confidence); put(p,m.flags,4); } if(!appendBlock(b,"MARK",p)) return false; }
         { Bytes p; put(p,s.stems.size(),4); for(const auto& st:s.stems) { put(p,st.id,8); put(p,st.instrument,4); put(p,st.flags,4); put(p,st.channels,4); put(p,st.frames,8); put(p,st.planar.size()*4ull,8); for(float f:st.planar) putFloat(p,f); } if(!appendBlock(b,"STEM",p)) return false; }
     }
     { Bytes p; put(p,s.sessionJson.size(),4); p.insert(p.end(),s.sessionJson.begin(),s.sessionJson.end()); if(!appendBlock(b,"SESS",p)) return false; }
+    if(!s.tabs.empty()){
+        Bytes p; put(p,s.tabs.size(),4);
+        for(const auto& tab:s.tabs){put(p,tab.index,4);put(p,tab.waveRef,4);put(p,tab.data.size(),8);p.insert(p.end(),tab.data.begin(),tab.data.end());}
+        if(!appendBlock(b,"TABS",p,false)) return false;
+    }
     if(b.size()!=total) return false;
     result.swap(b); return true;
 }
-inline bool deserialize(const void* data,std::size_t size,State& result) {
+inline bool deserialize(const void* data,std::size_t size,State& result,const Bytes* sharedWave=nullptr) {
     if(!data||size<13||size>MaxState) return false;
     Reader r{static_cast<const std::uint8_t*>(data),size}; State s;
     if(!readLegacy(r,s.preferences)) return false;
     if(!r.n) { s.legacyOnly=true; result=std::move(s); return true; }
     const std::uint8_t* q; std::uint64_t major,minor,length; std::uint32_t count;
     if(!r.take(4,q)||std::memcmp(q,"TGST",4)||!r.integer(2,major)||major!=1||!r.integer(2,minor)||!r.u64(length)||!r.u32(count)||length!=r.n||count>MaxBlocks) return false;
-    std::array<Reader,4> blocks{{{nullptr,0},{nullptr,0},{nullptr,0},{nullptr,0}}};
-    std::array<bool,4> seen{},present{};
-    const char* names[]={"WAVE","MARK","STEM","SESS"};
+    std::array<Reader,5> blocks{{{nullptr,0},{nullptr,0},{nullptr,0},{nullptr,0},{nullptr,0}}};
+    std::array<bool,5> seen{},present{};
+    const char* names[]={"WAVE","MARK","STEM","SESS","TABS"};
     for(std::uint32_t i=0;i<count;++i) {
         const std::uint8_t* name; std::uint64_t version,flags,len; std::uint32_t crc;
         if(!r.take(4,name)||!r.integer(2,version)||!r.integer(2,flags)||!r.u64(len)||!r.u32(crc)||len>r.n||!r.take(static_cast<std::size_t>(len),q)||!verifyCRC32(q,static_cast<std::size_t>(len),crc)) return false;
-        int k=0; while(k<4&&std::memcmp(name,names[k],4)) ++k;
-        if(k<4) { if(seen[k]) return false; seen[k]=true; }
-        if(k==4||version!=1) { if(flags&1u) return false; continue; }
+        int k=0; while(k<5&&std::memcmp(name,names[k],4)) ++k;
+        if(k<5) { if(seen[k]) return false; seen[k]=true; }
+        if(k==5||version!=1) { if(flags&1u) return false; continue; }
         if(flags&~1ull) return false;
         present[k]=true; blocks[k]={q,static_cast<std::size_t>(len)};
     }
@@ -215,7 +234,10 @@ inline bool deserialize(const void* data,std::size_t size,State& result) {
     if(!sessionEnvelope(s.sessionJson)) return false;
     if(present[0]) {
         auto a=blocks[0]; std::uint64_t waveLen; WaveInfo w; std::uint64_t decoded;
-        if(!a.u64(waveLen)||waveLen>MaxWave||waveLen!=a.n||!a.take(static_cast<std::size_t>(waveLen),q)||!waveInfo(q,static_cast<std::size_t>(waveLen),w)||!audioSize(w.channels,w.frames,decoded)) return false;
+        if(!a.u64(waveLen)||waveLen>MaxWave||waveLen!=a.n||!a.take(static_cast<std::size_t>(waveLen),q)) return false;
+        if(!waveLen&&sharedWave){q=sharedWave->data();waveLen=sharedWave->size();}
+        else if(sharedWave) return false;
+        if(!waveInfo(q,static_cast<std::size_t>(waveLen),w)||!audioSize(w.channels,w.frames,decoded)) return false;
         const auto* waveData=q;
         auto m=blocks[1]; std::uint32_t nm; std::set<std::uint64_t> ids;
         if(!m.u32(nm)||nm>MaxMarkers||m.n!=32ull*nm) return false;
@@ -237,6 +259,18 @@ inline bool deserialize(const void* data,std::size_t size,State& result) {
         }
         if(t.n) return false;
         s.wave.assign(waveData,waveData+static_cast<std::size_t>(waveLen));
+    }
+    if(present[4]){
+        if(sharedWave) return false;
+        auto t=blocks[4];std::uint32_t countTabs;std::set<std::uint32_t> ids;
+        if(!t.u32(countTabs)||countTabs==0||countTabs>2) return false;
+        for(std::uint32_t i=0;i<countTabs;++i){
+            SavedTab tab;std::uint64_t len;
+            if(!t.u32(tab.index)||!t.u32(tab.waveRef)||!t.u64(len)||tab.index>1||tab.waveRef>2||
+               !ids.insert(tab.index).second||!len||len>t.n||!t.take(static_cast<std::size_t>(len),q)) return false;
+            tab.data.assign(q,q+static_cast<std::size_t>(len));s.tabs.push_back(std::move(tab));
+        }
+        if(t.n) return false;
     }
     result=std::move(s); return true;
 }

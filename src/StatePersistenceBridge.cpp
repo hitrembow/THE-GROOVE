@@ -29,7 +29,7 @@ StatePersistenceBridge::validateCandidate(const State& candidate) {
 
     if (candidate.legacyOnly) {
         return candidate.wave.empty() && candidate.markers.empty() &&
-               candidate.stems.empty() && candidate.sessionJson.empty()
+               candidate.stems.empty() && candidate.sessionJson.empty() && candidate.tabs.empty()
             ? Status::ok : Status::invalidState;
     }
 
@@ -83,6 +83,40 @@ StatePersistenceBridge::validateCandidate(const State& candidate) {
             if (!std::isfinite(sample)) return Status::invalidState;
     }
     if (encoded > MaxState) return Status::resourceLimit;
+
+    if (!candidate.tabs.empty()) {
+        std::array<State,2> saved;
+        std::array<bool,2> present{};
+        if (!decodeSavedTabs(candidate, saved, present)) return Status::invalidState;
+        if (encoded > MaxState - 24) return Status::resourceLimit;
+        encoded += 24;
+        for (const auto& tab : candidate.tabs) {
+            if (tab.index == std::min(fields.activeTab.value_or(0),2u))
+                return Status::invalidSession;
+            if (encoded > MaxState - 16 || tab.data.size() > MaxState - encoded - 16)
+                return Status::resourceLimit;
+            encoded += 16 + tab.data.size();
+            const auto& child = saved[tab.index];
+            const auto status = validateCandidate(child);
+            if (status != Status::ok) return status;
+            WaveInfo childInfo;
+            std::uint64_t childBytes = 0;
+            if (!waveInfo(child.wave.data(), child.wave.size(), childInfo) ||
+                !audioSize(childInfo.channels, childInfo.frames, childBytes))
+                return Status::invalidState;
+            if (childBytes > MaxState - decoded) return Status::resourceLimit;
+            decoded += childBytes;
+            for (const auto& stem : child.stems) {
+                if (!audioSize(stem.channels, stem.frames, childBytes) ||
+                    childBytes > MaxState - decoded) return Status::resourceLimit;
+                decoded += childBytes;
+            }
+            SessionJsonFields childFields;
+            if (!validateSessionJson(child.sessionJson, childFields) ||
+                !validateHitMarkerOrigins(childFields, child.markers))
+                return Status::invalidSession;
+        }
+    }
 
     // The existing validators cover wire structure and minimum JSON fields.
     // Plugin-specific control ranges, instrument mappings, JSON stable-ID

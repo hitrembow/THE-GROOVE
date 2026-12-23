@@ -591,7 +591,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     Processor::Position playback;
     struct TabState{
         groove::Audio source,rendered;tgstate::Bytes sourceWave;groove::DrumAnalysis drums;groove::NeuralSeparation neural;
-        std::vector<groove::Hit> hits,alternate;std::vector<int> dest;groove::Settings settings;
+        std::vector<groove::Hit> hits,alternate,bassSub;std::vector<int> dest;groove::Settings settings;
         groove::RhythmPattern rhythm,base;std::vector<groove::Audio> shots;
         std::vector<groove::RhythmPattern> undo,redo;std::vector<std::vector<groove::Hit>> manualUndo,manualRedo;
         bool initialized=false,isolated=false,pattern=false,manual=false,allow=true;
@@ -695,7 +695,27 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             }
             return true;
         };
-        return assign(hits)&&assign(alternateHits)&&assign(bassSubMarkers);
+        if(!assign(hits)||!assign(alternateHits)||!assign(bassSubMarkers))return false;
+        for(auto& tab:tabs){
+            ids.clear();
+            if(!assign(tab.hits)||!assign(tab.alternate)||!assign(tab.bassSub))return false;
+        }
+        return true;
+    }
+    static void appendHitJson(std::ostringstream& json,const groove::Hit& hit,bool isolated){
+        json<<"{\"id\":"<<hit.eventId
+            <<",\"isolatedOrigin\":"<<(isolated?"true":"false")
+            <<",\"manualMs\":"<<jsonNumber(hit.manualMs)
+            <<",\"gain\":"<<jsonNumber(hit.gain)
+            <<",\"locked\":"<<(hit.locked?"true":"false")
+            <<",\"deleted\":"<<(hit.deleted?"true":"false")
+            <<",\"muted\":"<<(hit.muted?"true":"false")
+            <<",\"customName\":"<<jsonString(hit.customName)
+            <<",\"regionBegin\":"<<hit.regionBegin
+            <<",\"regionEnd\":"<<hit.regionEnd
+            <<",\"regionFadeIn\":"<<hit.regionFadeIn
+            <<",\"regionFadeOut\":"<<hit.regionFadeOut
+            <<",\"sourceSlot\":"<<hit.sourceSlot<<'}';
     }
     bool buildSessionJson(tgstate::State& state)const{
         if(editCounter==std::numeric_limits<std::uint64_t>::max())return false;
@@ -767,19 +787,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             for(const auto& hit:list){
                 if(!first)json<<',';
                 first=false;
-                json<<"{\"id\":"<<hit.eventId
-                    <<",\"isolatedOrigin\":"<<(isolated?"true":"false")
-                    <<",\"manualMs\":"<<jsonNumber(hit.manualMs)
-                    <<",\"gain\":"<<jsonNumber(hit.gain)
-                    <<",\"locked\":"<<(hit.locked?"true":"false")
-                    <<",\"deleted\":"<<(hit.deleted?"true":"false")
-                    <<",\"muted\":"<<(hit.muted?"true":"false")
-                    <<",\"customName\":"<<jsonString(hit.customName)
-                    <<",\"regionBegin\":"<<hit.regionBegin
-                    <<",\"regionEnd\":"<<hit.regionEnd
-                    <<",\"regionFadeIn\":"<<hit.regionFadeIn
-                    <<",\"regionFadeOut\":"<<hit.regionFadeOut
-                    <<",\"sourceSlot\":"<<hit.sourceSlot<<'}';
+                appendHitJson(json,hit,isolated);
             }
         };
         if(!empty){
@@ -793,6 +801,69 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         tgstate::SessionJsonFields fields;
         return tgstate::validateSessionJson(state.sessionJson,!empty,
                    empty?0:waveInfo.rate,empty?0:waveInfo.frames,fields)&&
+               tgstate::validateHitMarkerOrigins(fields,state.markers);
+    }
+    bool buildSavedTab(const TabState& tab,tgstate::State& state,std::uint64_t counter)const{
+        if(tab.source.empty()||tab.sourceWave.empty())return false;
+        tgstate::WaveInfo waveInfo;
+        if(!tgstate::waveInfo(tab.sourceWave.data(),tab.sourceWave.size(),waveInfo)||
+           waveInfo.channels!=tab.source.size()||waveInfo.frames!=tab.source.front().size())return false;
+        std::uint64_t decoded=0;
+        if(!tgstate::audioSize(waveInfo.channels,waveInfo.frames,decoded))return false;
+        for(const auto& audio:tab.neural.stems){
+            if(audio.empty())continue;
+            std::uint64_t bytes=0;
+            if(audio.size()!=waveInfo.channels||audio.front().size()!=waveInfo.frames||
+               !tgstate::audioSize(std::uint32_t(audio.size()),waveInfo.frames,bytes)||
+               bytes>tgstate::MaxState-decoded)return false;
+            decoded+=bytes;
+        }
+        state.wave=tab.sourceWave;
+        std::ostringstream json;
+        json.imbue(std::locale::classic());
+        json<<"{\"emptySession\":false,\"editCounter\":"<<counter
+            <<",\"isolationActive\":"<<(tab.isolated?"true":"false")
+            <<",\"quarterNoteSidechain\":"<<(tab.settings.quarterNoteSidechain?"true":"false")
+            <<",\"sourceDisplayName\":"<<jsonString(tab.stem.toStdString())
+            <<",\"sourceSampleRate\":"<<waveInfo.rate
+            <<",\"sourceFrameCount\":"<<waveInfo.frames<<",\"hits\":[";
+        bool first=true;
+        auto append=[&](const std::vector<groove::Hit>& list,bool isolated){
+            for(const auto& hit:list){
+                if(hit.sample<0||std::uint64_t(hit.sample)>=waveInfo.frames||
+                   !std::isfinite(hit.confidence)||!std::isfinite(hit.gain)||hit.gain<0||
+                   !std::isfinite(hit.manualMs)||std::abs(hit.manualMs)>30000)return false;
+                tgstate::Marker marker;
+                marker.id=hit.eventId;marker.frame=std::uint64_t(hit.sample);
+                marker.instrument=std::uint32_t(hit.instrument);
+                marker.velocity=hit.gain;marker.confidence=hit.confidence;
+                marker.flags=markerFlags(hit,isolated);state.markers.push_back(marker);
+                if(!first)json<<',';
+                first=false;
+                appendHitJson(json,hit,isolated);
+            }
+            return true;
+        };
+        if(!append(tab.hits,tab.isolated)||!append(tab.alternate,!tab.isolated)||!append(tab.bassSub,false))return false;
+        json<<"]}";state.sessionJson=json.str();
+        for(size_t slot=0;slot<tab.neural.stems.size();++slot){
+            const auto& audio=tab.neural.stems[slot];
+            if(audio.empty())continue;
+            if(audio.size()!=waveInfo.channels||audio.front().size()!=waveInfo.frames)return false;
+            tgstate::Stem saved;
+            saved.id=slot;saved.instrument=tgstate::modelSlotMapping(slot,tab.neural.grouped).instrument;
+            saved.flags=(tab.neural.supported[slot]?tgstate::StemFlags::Supported:0u)|
+                (tab.neural.grouped?tgstate::StemFlags::Grouped:0u)|
+                (tab.neural.adaptive?tgstate::StemFlags::Adaptive:0u);
+            saved.channels=std::uint32_t(audio.size());saved.frames=waveInfo.frames;
+            for(const auto& channel:audio){
+                if(channel.size()!=waveInfo.frames)return false;
+                saved.planar.insert(saved.planar.end(),channel.begin(),channel.end());
+            }
+            state.stems.push_back(std::move(saved));
+        }
+        tgstate::SessionJsonFields fields;
+        return tgstate::validateSessionJson(state.sessionJson,true,waveInfo.rate,waveInfo.frames,fields)&&
                tgstate::validateHitMarkerOrigins(fields,state.markers);
     }
     bool buildSessionState(tgstate::State& state){
@@ -856,7 +927,20 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
                 state.stems.push_back(std::move(stemState));
             }
         }
-        return buildSessionJson(state);
+        if(!buildSessionJson(state))return false;
+        const tgstate::Bytes* previousWave=nullptr;
+        for(int index=0;index<2;++index){
+            if(index==activeTab||tabs[size_t(index)].source.empty())continue;
+            tgstate::State child;
+            if(!buildSavedTab(tabs[size_t(index)],child,editCounter+1))return false;
+            tgstate::SavedTab saved;saved.index=std::uint32_t(index);
+            if(!state.wave.empty()&&child.wave==state.wave)saved.waveRef=1;
+            else if(previousWave&&child.wave==*previousWave)saved.waveRef=2;
+            if(!tgstate::serialize(child,saved.data,saved.waveRef!=0))return false;
+            state.tabs.push_back(std::move(saved));
+            previousWave=&tabs[size_t(index)].sourceWave;
+        }
+        return true;
     }
     bool matchesCurrentSession(const tgstate::State& state,const std::string& sessionJson)const{
         if(state.legacyOnly||state.sessionJson!=sessionJson||state.wave!=persistedWave||
@@ -901,7 +985,23 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             }
             if(offset!=saved.planar.size())return false;
         }
-        return stemIndex==state.stems.size();
+        if(stemIndex!=state.stems.size())return false;
+        size_t savedIndex=0;
+        const tgstate::Bytes* previousWave=nullptr;
+        for(int index=0;index<2;++index){
+            const auto& tab=tabs[size_t(index)];
+            if(index==activeTab||tab.source.empty())continue;
+            if(savedIndex>=state.tabs.size())return false;
+            const auto& saved=state.tabs[savedIndex++];
+            tgstate::State child;tgstate::Bytes encoded;
+            if(!buildSavedTab(tab,child,editCounter))return false;
+            const std::uint32_t reference=!state.wave.empty()&&child.wave==state.wave?1:
+                previousWave&&child.wave==*previousWave?2:0;
+            if(saved.index!=std::uint32_t(index)||saved.waveRef!=reference||
+               !tgstate::serialize(child,encoded,reference!=0)||saved.data!=encoded)return false;
+            previousWave=&tab.sourceWave;
+        }
+        return savedIndex==state.tabs.size();
     }
     void publishSessionEdit(const tgstate::EditorSessionSync::Token* expectedOverride=nullptr){
         if(suppressPersistence)return;
@@ -946,6 +1046,80 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         refresh(audioToo);
         suppressPersistence=wasSuppressed;
         publishSessionEdit();
+    }
+    bool restoreSavedTab(const tgstate::State& state,TabState& tab,std::uint64_t& nextId){
+        tgstate::WaveInfo waveInfo;
+        tgstate::SessionJsonFields fields;
+        if(!tgstate::waveInfo(state.wave.data(),state.wave.size(),waveInfo)||
+           !tgstate::validateSessionJson(state.sessionJson,true,waveInfo.rate,waveInfo.frames,fields)||
+           !tgstate::validateHitMarkerOrigins(fields,state.markers))return false;
+        auto stream=std::make_unique<juce::MemoryInputStream>(state.wave.data(),state.wave.size(),false);
+        std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(std::move(stream)));
+        if(!reader||reader->lengthInSamples!=static_cast<juce::int64>(waveInfo.frames)||
+           reader->sampleRate!=waveInfo.rate||reader->numChannels!=waveInfo.channels)return false;
+        const int frames=int(waveInfo.frames),channels=int(waveInfo.channels);
+        juce::AudioBuffer<float> buffer(channels,frames);
+        if(!reader->read(&buffer,0,frames,0,true,true))return false;
+        tab.source.resize(size_t(channels));
+        for(int channel=0;channel<channels;++channel){
+            const auto* samples=buffer.getReadPointer(channel);
+            tab.source[size_t(channel)].assign(samples,samples+frames);
+            for(float sample:tab.source[size_t(channel)])if(!std::isfinite(sample))return false;
+        }
+        for(const auto& saved:state.stems){
+            if(!tgstate::validStemSlot(saved.id)||saved.frames!=waveInfo.frames||
+               saved.channels!=waveInfo.channels||saved.planar.size()!=saved.frames*saved.channels)return false;
+            const size_t slot=size_t(saved.id);
+            const bool grouped=(saved.flags&tgstate::StemFlags::Grouped)!=0;
+            if(saved.instrument!=tgstate::modelSlotMapping(slot,grouped).instrument)return false;
+            tab.neural.grouped|=grouped;
+            tab.neural.adaptive|=(saved.flags&tgstate::StemFlags::Adaptive)!=0;
+            tab.neural.supported[slot]=(saved.flags&tgstate::StemFlags::Supported)!=0;
+            auto& audio=tab.neural.stems[slot];audio.resize(saved.channels);
+            for(size_t channel=0;channel<audio.size();++channel)
+                audio[channel].assign(saved.planar.begin()+channel*saved.frames,saved.planar.begin()+(channel+1)*saved.frames);
+        }
+        tab.neural.valid=!state.stems.empty();
+        std::map<std::uint64_t,const tgstate::HitJsonFields*> metadata;
+        for(const auto& hit:fields.hits)if(hit.id)metadata.emplace(*hit.id,&hit);
+        std::vector<groove::Hit> original,isolated;
+        for(const auto& marker:state.markers){
+            if(marker.frame>=waveInfo.frames)return false;
+            groove::Hit hit;
+            hit.eventId=marker.id;hit.sample=int(marker.frame);hit.instrument=I(tgstate::instrumentId(marker.instrument));
+            hit.confidence=marker.confidence;hit.instrumentConfidence=marker.confidence;
+            using namespace tgstate::MarkerFlags;
+            hit.locked=(marker.flags&Locked)!=0;hit.instrumentManual=(marker.flags&InstrumentManual)!=0;
+            hit.gridProtected=(marker.flags&GridProtected)!=0;hit.manualUnlock=(marker.flags&ManualUnlock)!=0;
+            hit.deleted=(marker.flags&Deleted)!=0;hit.duplicate=(marker.flags&Duplicate)!=0;
+            hit.intrinsicGridLock=(marker.flags&IntrinsicGridLock)!=0;hit.muted=(marker.flags&Muted)!=0;
+            hit.manualPosition=(marker.flags&ManualPosition)!=0;
+            auto found=metadata.find(marker.id);
+            if(found!=metadata.end()){
+                const auto& value=*found->second;
+                hit.manualMs=value.manualMs;hit.locked|=value.locked;hit.deleted|=value.deleted;hit.muted|=value.muted;
+                hit.gain=float(value.gain);hit.customName=value.customName;hit.regionBegin=value.regionBegin;
+                hit.regionEnd=value.regionEnd;hit.regionFadeIn=value.regionFadeIn;
+                hit.regionFadeOut=value.regionFadeOut;hit.sourceSlot=value.sourceSlot;
+            }
+            if(hit.customName=="TG-BASS-SUB-003-A"||hit.customName=="TG-BASS-SUB-004-EXP"){
+                if(hit.regionBegin<0||hit.regionEnd<=hit.regionBegin||std::uint64_t(hit.regionEnd)>waveInfo.frames)return false;
+                tab.bassSub.push_back(std::move(hit));continue;
+            }
+            if(marker.id>=nextId&&marker.id<std::numeric_limits<std::uint64_t>::max())nextId=marker.id+1;
+            if(marker.flags&IsolatedOrigin){
+                isolated.push_back(hit);
+                if(hit.sourceSlot>=0&&hit.sourceSlot<15)tab.neural.hits[size_t(hit.sourceSlot)].push_back(hit);
+            }else original.push_back(hit);
+        }
+        tab.isolated=fields.isolationActive.value_or(false)&&tab.neural.valid;
+        tab.hits=tab.isolated?std::move(isolated):std::move(original);
+        tab.alternate=tab.isolated?std::move(original):std::move(isolated);
+        tab.settings.quarterNoteSidechain=fields.quarterNoteSidechain.value_or(false);
+        tab.sourceWave=state.wave;tab.sr=waveInfo.rate;
+        tab.stem=juce::String::fromUTF8(fields.sourceDisplayName.c_str());tab.filename=tab.stem;
+        tab.allow=groove::supportsInstrument(tab.neural,I::Kick);tab.initialized=true;
+        return true;
     }
     bool hydrateSession(){
         const auto capture=sessionSync.captureForHydration();
@@ -1038,7 +1212,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             const auto tabValues=root->getProperty("editorTabs").getArray();
             if(tabValues&&tabValues->size()==2){
                 auto readNumber=[](const juce::var& value,double fallback){
-                    const double number=value.getDoubleValue();
+                    const double number=static_cast<double>(value);
                     return std::isfinite(number)?number:fallback;
                 };
                 for(size_t i=0;i<2;++i){
@@ -1048,24 +1222,35 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
                     tab.bpm=std::clamp(readNumber(object->getProperty("bpm"),128),60.0,200.0);
                     tab.swing=std::clamp(readNumber(object->getProperty("swing"),58),50.0,75.0);
                     tab.intensity=std::clamp(readNumber(object->getProperty("intensity"),85),0.0,100.0);
-                    tab.preset=std::clamp(object->getProperty("preset").getIntValue(),0,8);
-                    tab.viewMode=std::clamp(object->getProperty("viewMode").getIntValue(),0,2);
+                    tab.preset=std::clamp(static_cast<int>(object->getProperty("preset")),0,8);
+                    tab.viewMode=std::clamp(static_cast<int>(object->getProperty("viewMode")),0,2);
                     tab.zoom=std::clamp(readNumber(object->getProperty("zoom"),1),0.5,32.0);
                     tab.pan=std::clamp(readNumber(object->getProperty("pan"),0),0.0,1.0);
-                    tab.profileId=std::clamp(object->getProperty("profile").getIntValue(),1,7);
-                    tab.selected=std::clamp(object->getProperty("selected").getIntValue(),1,19);
-                    tab.waveSelected=std::max(-1,object->getProperty("waveSelected").getIntValue());
-                    tab.laneScroll=std::max(0,object->getProperty("laneScroll").getIntValue());
-                    tab.isolated=object->getProperty("isolated").getBoolValue();
-                    tab.showSelected=object->getProperty("showSelected").getBoolValue();
-                    tab.snap=object->getProperty("snap").getBoolValue();
-                    tab.smartMove=object->getProperty("smartMove").getBoolValue();
-                    tab.sourcePreview=object->getProperty("sourcePreview").getBoolValue();
-                    tab.delta=object->getProperty("delta").getBoolValue();
+                    tab.profileId=std::clamp(static_cast<int>(object->getProperty("profile")),1,9);
+                    tab.selected=std::clamp(static_cast<int>(object->getProperty("selected")),1,20);
+                    tab.waveSelected=std::max(-1,static_cast<int>(object->getProperty("waveSelected")));
+                    tab.laneScroll=std::max(0,static_cast<int>(object->getProperty("laneScroll")));
+                    tab.isolated=static_cast<bool>(object->getProperty("isolated"));
+                    tab.showSelected=static_cast<bool>(object->getProperty("showSelected"));
+                    tab.snap=static_cast<bool>(object->getProperty("snap"));
+                    tab.smartMove=static_cast<bool>(object->getProperty("smartMove"));
+                    tab.sourcePreview=static_cast<bool>(object->getProperty("sourcePreview"));
+                    tab.delta=static_cast<bool>(object->getProperty("delta"));
                     tab.initialized=true;
                 }
                 haveEditorTabs=restoredTabs[0].initialized&&restoredTabs[1].initialized;
             }
+        }
+        if(!state.tabs.empty()){
+            std::array<tgstate::State,2> saved;
+            std::array<bool,2> present{};
+            if(!tgstate::decodeSavedTabs(state,saved,present))return false;
+            const auto active=std::min(fields.activeTab.value_or(0),2u);
+            for(size_t index=0;index<2;++index){
+                if(!present[index])continue;
+                if(index==active||!restoreSavedTab(saved[index],restoredTabs[index],restoredNextId))return false;
+            }
+            haveEditorTabs=true;
         }
         if(!sessionSync.isCurrent(capture.revision))return false;
         if(job)job->cancel=true;
@@ -1108,12 +1293,13 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             intensity.setValue(tab.intensity,juce::dontSendNotification);
             preset.setSelectedId(tab.preset+1,juce::dontSendNotification);
             wave.viewMode=tab.viewMode;viewChoice.setSelectedId(tab.viewMode+1,juce::dontSendNotification);
-            zoomControl.setValue(tab.zoom,juce::dontSendNotification);
-            panControl.setValue(tab.pan,juce::dontSendNotification);
+            zoomControl.setValue(tab.zoom,juce::sendNotificationSync);
+            panControl.setValue(tab.pan,juce::sendNotificationSync);
             profile.setSelectedId(tab.profileId,juce::dontSendNotification);
             applyTo.setSelectedId(hasChoice(tab.selected)?tab.selected:1,juce::dontSendNotification);
-            wave.selected=tab.waveSelected;wave.laneScroll=tab.laneScroll;
+            wave.selected=tab.waveSelected<int(hits.size())?tab.waveSelected:-1;wave.laneScroll=tab.laneScroll;
             isolationActive=tab.isolated&&neural.valid;
+            smart.setToggleState(isolationActive,juce::dontSendNotification);
             wave.showSelected=tab.showSelected;showSelectedBtn.setToggleState(tab.showSelected,juce::dontSendNotification);
             snapEdit=tab.snap;wave.snap=tab.snap;wave.smartMove=tab.smartMove;
             snapBtn.setToggleState(tab.snap&&!tab.smartMove,juce::dontSendNotification);
@@ -1121,6 +1307,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             smartMoveBtn.setToggleState(tab.smartMove,juce::dontSendNotification);
             sourcePreview=tab.sourcePreview;original.setToggleState(tab.sourcePreview,juce::dontSendNotification);
             delta.setToggleState(tab.delta,juce::dontSendNotification);
+            refresh();
         }
         suppressPersistence=wasSuppressed;
         return true;
@@ -1333,7 +1520,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             old.initialized=true;
             old.source=std::move(source);old.sourceWave=std::move(persistedWave);
             old.rendered=std::move(rendered);old.drums=std::move(drumAnalysis);old.neural=std::move(neural);
-            old.hits=std::move(hits);old.alternate=std::move(alternateHits);old.dest=std::move(dest);old.settings=settings;
+            old.hits=std::move(hits);old.alternate=std::move(alternateHits);old.bassSub=std::move(bassSubMarkers);old.dest=std::move(dest);old.settings=settings;
             old.rhythm=std::move(rhythm);old.base=std::move(manualBase);old.shots=std::move(shots);old.undo=std::move(undoHistory);old.redo=std::move(redoHistory);
             old.manualUndo=std::move(manualUndo);old.manualRedo=std::move(manualRedo);
             old.isolated=isolationActive;old.pattern=patternActive;old.manual=manualPattern;old.allow=sourceMayHaveKick;old.sr=sr;old.bpm=bpm.getValue();old.swing=swing.getValue();old.intensity=intensity.getValue();old.preset=std::max(0,preset.getSelectedId()-1);old.stem=stem;old.filename=fileName.getText();old.manualInstrument=manualInstrument;old.glue=glue.getValue();old.remove=removeAmount.getValue();old.protect=protect.getToggleState();old.selected=applyTo.getSelectedId();old.zoom=zoomControl.getValue();old.pan=panControl.getValue();
@@ -1344,7 +1531,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             auto& in=tabs[size_t(tab)];
             if(!in.initialized&&previousTab<2&&tab<2){
                 in.rendered=old.rendered;in.drums=old.drums;in.neural=old.neural;
-                in.hits=old.hits;in.alternate=old.alternate;in.dest=old.dest;in.settings=old.settings;
+                in.hits=old.hits;in.alternate=old.alternate;in.bassSub=old.bassSub;in.dest=old.dest;in.settings=old.settings;
                 in.isolated=old.isolated;in.allow=old.allow;in.sr=old.sr;in.bpm=old.bpm;
                 in.swing=old.swing;in.intensity=old.intensity;in.preset=old.preset;
                 in.source=old.source;in.sourceWave=old.sourceWave;
@@ -1359,17 +1546,19 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             if(previousTab<2&&tab<2&&in.source.empty()&&!old.source.empty()){
                 in.source=old.source;in.sourceWave=old.sourceWave;
                 in.rendered=old.rendered;in.drums=old.drums;in.neural=old.neural;
-                in.hits=old.hits;in.alternate=old.alternate;in.dest=old.dest;
+                in.hits=old.hits;in.alternate=old.alternate;in.bassSub=old.bassSub;in.dest=old.dest;
             }
-            if(previousTab==2&&tab<2&&in.source.empty()){
+            const bool borrowSiblingSource=previousTab==2&&tab<2&&in.source.empty();
+            if(borrowSiblingSource){
                 const auto& sibling=tabs[size_t(tab==0?1:0)];
                 source=sibling.source;persistedWave=sibling.sourceWave;sr=sibling.sr;stem=sibling.stem;fileName.setText(sibling.filename,juce::dontSendNotification);
+                in.bassSub=sibling.bassSub;
             }else{source=std::move(in.source);persistedWave=std::move(in.sourceWave);}
             rendered=std::move(in.rendered);drumAnalysis=std::move(in.drums);neural=std::move(in.neural);
-            hits=std::move(in.hits);alternateHits=std::move(in.alternate);dest=std::move(in.dest);settings=in.settings;
+            hits=std::move(in.hits);alternateHits=std::move(in.alternate);bassSubMarkers=std::move(in.bassSub);dest=std::move(in.dest);settings=in.settings;
             rhythm=std::move(in.rhythm);manualBase=std::move(in.base);shots=std::move(in.shots);undoHistory=std::move(in.undo);redoHistory=std::move(in.redo);
             manualUndo=std::move(in.manualUndo);manualRedo=std::move(in.manualRedo);
-            isolationActive=in.isolated;patternActive=in.pattern;manualPattern=in.manual;sourceMayHaveKick=in.allow;if(!(previousTab==2&&tab<2&&in.source.empty())){sr=in.sr;stem=in.stem;fileName.setText(in.filename,juce::dontSendNotification);}manualInstrument=in.manualInstrument;
+            isolationActive=in.isolated;patternActive=in.pattern;manualPattern=in.manual;sourceMayHaveKick=in.allow;if(!borrowSiblingSource){sr=in.sr;stem=in.stem;fileName.setText(in.filename,juce::dontSendNotification);}manualInstrument=in.manualInstrument;
             activeTab=tab;bpm.setValue(in.bpm,juce::dontSendNotification);wave.sr=sr;
             wave.selected=in.waveSelected;wave.laneScroll=in.laneScroll;
             if(in.viewMode>=0){wave.viewMode=in.viewMode;viewChoice.setSelectedId(in.viewMode+1,juce::dontSendNotification);}
