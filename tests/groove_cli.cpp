@@ -6,12 +6,17 @@
 #include <iostream>
 #include <cstdint>
 #include <cstring>
+#include <iomanip>
+#include <algorithm>
 int main(int argc,char**argv){
  using namespace groove;
  bool diagnostics=false;
  for(int i=1;i<argc;++i)if(std::strcmp(argv[i],"--diagnostics")==0)diagnostics=true;
  // Allow diagnostics before or after the existing mode.
  if(argc>1&&std::strcmp(argv[1],"--diagnostics")==0){--argc;++argv;}
+ bool compare=argc>1&&std::strcmp(argv[1],"--compare-windows")==0;
+ bool compareNormal=argc>2&&std::strcmp(argv[2],"--detect-default")==0;
+ uint64_t inputIndex=0;
  bool presence=argc>1&&std::strcmp(argv[1],"--presence")==0;
  bool transfer=argc>1&&std::strcmp(argv[1],"--transfer")==0;
  bool candidate=argc>1&&std::strcmp(argv[1],"--candidate")==0;
@@ -32,7 +37,29 @@ int main(int argc,char**argv){
   if(n<8||n>44100u*60u)return 2;
   Audio a(2,std::vector<float>(n));
   for(auto& c:a)if(!std::cin.read(reinterpret_cast<char*>(c.data()),4*n))return 3;
-  if(newScores){auto v=handDrumFrameScores097(a,44100);uint32_t count=v.size();std::cout.write(reinterpret_cast<char*>(&count),4);std::cout.write(reinterpret_cast<char*>(v.data()),4*v.size());}
+  if(compare){
+   auto hits=detect(a,44100,Profile::Auto,compareNormal?55:65,!compareNormal);
+   std::cout<<std::setprecision(9);
+   auto array=[](const Presence& p){std::cout<<"[";for(size_t k=0;k<p.size();++k){if(k)std::cout<<",";std::cout<<p[k];}std::cout<<"]";};
+   auto record=[&](int onset,int end){
+    RecognitionDiagnostics d;auto p=recogniseAt(a,44100,onset,end,&d);
+    auto top=std::max_element(p.begin(),p.end())-p.begin();
+    std::cout<<"{\"valid\":"<<(d.valid?"true":"false")<<",\"end\":"<<d.end<<",\"longerEnd\":"<<d.longerEnd<<",\"observesTail\":"<<(d.observesTail?"true":"false")<<",\"closed\":"<<d.closed<<",\"tailRatio\":"<<d.tailRatio<<",\"familyBlend\":";array(d.familyBlend);
+    std::cout<<",\"subtypeStage\":";array(d.subtypeStage);
+    std::cout<<",\"candidateStage\":";array(d.candidateStage);
+    std::cout<<",\"finalStage\":";array(p);
+    std::cout<<",\"topIndex\":"<<top<<",\"topRejected\":"<<(!d.valid||p[top]<recognitionThreshold(modelClasses[top])?"true":"false")<<",\"congaRejected\":"<<(!d.valid||p[6]<recognitionThreshold(modelClasses[6])?"true":"false")<<"}";
+   };
+   std::cout<<"{\"input\":"<<inputIndex++<<",\"frames\":"<<n<<",\"thresholds\":[";
+   for(size_t k=0;k<modelClasses.size();++k){if(k)std::cout<<",";std::cout<<recognitionThreshold(modelClasses[k]);}
+   std::cout<<"],\"events\":[";
+   for(size_t k=0;k<hits.size();++k){if(k)std::cout<<",";int onset=hits[k].sample,end=k+1<hits.size()?hits[k+1].sample:int(n);
+    std::cout<<"{\"onset_ms\":"<<onset*1000./44100<<",\"onset\":"<<onset<<",\"truncated\":";record(onset,end);
+    std::cout<<",\"full\":";record(onset,int(n));std::cout<<"}";
+   }
+   std::cout<<"]}\n";
+  }
+  else if(newScores){auto v=handDrumFrameScores097(a,44100);uint32_t count=v.size();std::cout.write(reinterpret_cast<char*>(&count),4);std::cout.write(reinterpret_cast<char*>(v.data()),4*v.size());}
   else if(newDense){auto hits=detectHandDrum097(a,new48?48000:new96?96000:44100);uint32_t count=hits.size();std::cout.write(reinterpret_cast<char*>(&count),4);for(auto&h:hits){uint32_t t=h.sample;std::cout.write(reinterpret_cast<char*>(&t),4);}}
   else if(denseScores){auto v=handDrumFrameScores096(a,44100);uint32_t count=v.size();std::cout.write(reinterpret_cast<char*>(&count),4);std::cout.write(reinterpret_cast<char*>(v.data()),4*v.size());}
   else if(dense){auto hits=detectHandDrum096(a,dense48?48000:dense96?96000:44100);uint32_t count=hits.size();std::cout.write(reinterpret_cast<char*>(&count),4);for(auto&h:hits){uint32_t t=h.sample;std::cout.write(reinterpret_cast<char*>(&t),4);}}
