@@ -74,7 +74,9 @@ struct Settings {
 };
 std::optional<double> tempoHintFromFilename(const std::string&,double durationSeconds);
 void classifyInstruments(const Audio&,double sr,std::vector<Hit>&,bool allowKick=true);
+enum class DetectionContext { Default, IsolatedOneShot };
 struct DetectDiagnostics {
+    uint64_t suppressedOneShotReattacks=0;
     uint64_t framesAnalyzed=0;
     uint64_t rejectedGlobalThreshold=0;
     uint64_t rejectedNonPeak=0;
@@ -86,7 +88,7 @@ struct DetectDiagnostics {
     uint64_t acceptedNearReattack=0;
     uint64_t finalHits=0;
 };
-std::vector<Hit> detect(const Audio&, double sr, Profile = Profile::Auto, double sensitivity = 55, bool micro=false, DetectDiagnostics* diagnostics=nullptr);
+std::vector<Hit> detect(const Audio&, double sr, Profile = Profile::Auto, double sensitivity = 55, bool micro=false, DetectDiagnostics* diagnostics=nullptr, DetectionContext context=DetectionContext::Default);
 GrooveMap extractGroove(const Audio&,double sr,double bpm);
 GrooveMap genreGroove(Preset);
 bool structuralHit(const Hit&,double sr,double bpm);
