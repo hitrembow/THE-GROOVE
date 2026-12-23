@@ -57,7 +57,13 @@ NeuralSeparation groupHandDrumStems097(const Audio&,double sr,NeuralSeparation);
  // Timelines are per separated stem; coincident instruments may be edited independently.
 int sourceSlotFor(const NeuralSeparation&,const Hit&);
 std::vector<Hit> isolatedHits(const NeuralSeparation&);
-std::vector<int> isolatedTargets(const std::vector<Hit>&,const NeuralSeparation&,int length,double sr,const Settings&);
+struct SwingEventDiagnostic {
+    uint64_t eventId=0;
+    Instrument instrument=Instrument::Unknown, acousticSubtype=Instrument::Unknown;
+    double requestedOffset=0, appliedOffset=0; // milliseconds
+    const char* blockedReason="none";
+};
+std::vector<int> isolatedTargets(const std::vector<Hit>&,const NeuralSeparation&,int length,double sr,const Settings&,std::vector<SwingEventDiagnostic>* diagnostics=nullptr);
 Audio renderIsolated(const Audio&,const NeuralSeparation&,const std::vector<Hit>&,double sr,const Settings&);
 bool supportsInstrument(const NeuralSeparation&,Instrument);
 // The residual is kept intact; subtraction is non-destructive and only applied
