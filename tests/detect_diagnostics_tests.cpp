@@ -1,4 +1,5 @@
 #include "GrooveEngine.h"
+#include "OffgridEngine.h"
 #include <cmath>
 #include <iostream>
 #include <cstdlib>
@@ -23,5 +24,14 @@ int main(){
   check(d.minSeparationConflicts==d.rejectedMinSeparation+d.replacedPreviousHit);
   if(kind==0)check(on.empty());
   if(kind==1)check(!on.empty());
+  for(size_t k=0;k<on.size();++k){
+   int onset=on[k].sample,end=k+1<on.size()?on[k+1].sample:int(a[0].size());
+   for(int stop:{end,int(a[0].size())}){
+    RecognitionDiagnostics rd;
+    auto plain=recogniseAt(a,sr,onset,stop);
+    auto traced=recogniseAt(a,sr,onset,stop,&rd);
+    check(plain==traced&&rd.finalStage==traced);
+   }
+  }
  }
 }
