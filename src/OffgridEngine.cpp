@@ -674,8 +674,45 @@ std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSepara
                 if(hits[j].sample>e.sample)upper=std::min(upper,std::max(e.sample,hits[j].sample-sep));}
             t=std::clamp(t,lower,upper);
         }
+        // Automatic timing must respect original source ownership even after
+        // a display reclassification. Manual gestures retain their semantics.
+        if(!e.manualPosition&&!local.manualEdit&&!local.freeMode&&t!=e.sample){
+            const int slot=sourceSlotFor(r,e);
+            auto reg=eventRegion(e);
+            if(!reg.valid(length)||e.instrument==Instrument::Unknown||stemInstrument(r,size_t(slot))==Instrument::Unknown)t=e.sample;
+            if(s.gridLock&&!e.manualUnlock){
+                for(const auto& original:r.hits[size_t(slot)]){
+                    if(original.sample!=e.sample)continue;
+                    if(structuralHit(original,sr,s.bpm)){t=e.sample;break;}
+                }
+            }
+            // Never wrap a partial acoustic region across the loop boundary.
+            if(t!=e.sample&&(reg.begin+t-e.sample<0||reg.end+t-e.sample>length))t=e.sample;
+        }
         out[i]=t;
-    }return out;
+    }
+    // A moved region must not invade a stationary neighbour's ownership
+    // on the same estimate. Iterate because cancelling a move creates a
+    // new stationary neighbour. No merging, trimming or new audio weights.
+    bool changed=true;
+    while(changed){
+        changed=false;
+        for(size_t i=0;i<hits.size();++i){
+            const auto& e=hits[i];auto local=stemSettings(s,e.instrument);
+            if(out[i]==e.sample||e.manualPosition||local.manualEdit||local.freeMode||e.duplicate)continue;
+            int slot=sourceSlotFor(r,e);auto reg=eventRegion(e);
+            if(slot<0||!reg.valid(length))continue;
+            int delta=out[i]-e.sample;
+            for(size_t j=0;j<hits.size();++j){
+                const auto& q=hits[j];if(i==j||q.deleted||q.duplicate||out[j]!=q.sample||sourceSlotFor(r,q)!=slot)continue;
+                auto other=eventRegion(q);if(!other.valid(length))continue;
+                int before=std::max(0,std::min(reg.end,other.end)-std::max(reg.begin,other.begin));
+                int after=std::max(0,std::min(reg.end+delta,other.end)-std::max(reg.begin+delta,other.begin));
+                if(after>before){out[i]=e.sample;changed=true;break;}
+            }
+        }
+    }
+    return out;
 }
 static float groupGain(const Settings& s,Instrument inst){
     auto gain=std::clamp(s.stemGain[size_t(inst)],0.f,1.f);
