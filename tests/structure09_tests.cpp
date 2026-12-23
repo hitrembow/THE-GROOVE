@@ -3,6 +3,7 @@
 #endif
 #include "OffgridEngine.h"
 #include "CreativeEngine.h"
+#include "BassSubDetector.h"
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -41,6 +42,12 @@ int main(){
     assert(std::abs(edgeLoop[0].front()-edgeLoop[0].back())<1e-7f);
     assert(edgeLoop[0].front()==0&&edgeLoop[0].back()==0);
     assert(std::abs(edgeLoop[0][200]-.4f)<1e-6f);
+    Audio bassTone(1,std::vector<float>(18000));
+    for(size_t i=0;i<bassTone[0].size();++i)bassTone[0][i]=.5f*std::sin(2*3.141592653589793*55*i/12000.);
+    const float bassSample=bassTone[0][1234];
+    auto bassRegions=detectBassSubRegions(bassTone,12000,false);
+    assert(!bassRegions.empty()&&bassRegions[0].begin==0&&bassRegions[0].end<=int(bassTone[0].size()));
+    assert(!bassRegions[0].experimental&&bassTone[0][1234]==bassSample);
     float gr=-1;assert(glueOutput(silence,44100,100,gr)==silence&&gr==0);
     std::cout<<"PASS: deterministic patterns, locked event, exact length, silence render and compression bypass\n";
     std::cout<<"PASS: timing coordinates, coincident class independence, unsupported stem, silence null (no synthetic instrument tests)\n";
