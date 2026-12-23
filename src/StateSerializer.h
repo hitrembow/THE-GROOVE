@@ -61,6 +61,33 @@ inline bool readLegacy(Reader& r,Legacy& out) {
     v.move=(v.move&0x80000000u)?0u:std::min(v.move,2u);
     v.sync=sync!=0; out=v; r=t; return true;
 }
+// Stable wire IDs mirror groove::Instrument without importing engine dependencies.
+enum class InstrumentId : std::uint32_t {
+    All=0, Unknown=1, Kick=2, HiHat=3, Shaker=4, Conga=5, Bongo=6, Timbale=7, HandDrum=8, TopPerc=9, Clap=10, OpenHat=11, ClosedHat=12, Snare=13, Tom=14, Crash=15, Rimshot=16, Clave=17, Cowbell=18, ClapGhost=19, Count=20
+};
+constexpr std::uint32_t instrumentId(std::uint32_t value) noexcept {
+    return value < 20u ? value : 1u;
+}
+// Count is a sentinel, not a persisted instrument. Slots remain independent IDs.
+inline constexpr std::array<std::uint32_t,15> ModelSlotInstrumentIds{{11,12,3,4,10,13,5,6,7,2,14,15,16,17,18}};
+struct ModelSlotMapping { std::size_t slot; std::uint32_t instrument; };
+constexpr ModelSlotMapping modelSlotMapping(std::size_t slot,bool grouped) noexcept {
+    return {slot, slot >= ModelSlotInstrumentIds.size() ? 1u :
+        grouped && slot==5 ? 19u : grouped && slot==6 ? 8u :
+        grouped && slot==8 ? 1u : ModelSlotInstrumentIds[slot]};
+}
+// Bit zero is reserved for the mandatory block-header flag; payload flags start at bit one.
+namespace StemFlags {
+    constexpr std::uint32_t Supported=1u<<1, Grouped=1u<<2, Adaptive=1u<<3;
+    constexpr std::uint32_t Mask=Supported|Grouped|Adaptive;
+}
+namespace MarkerFlags {
+    constexpr std::uint32_t Locked=1u<<1, InstrumentManual=1u<<2, GridProtected=1u<<3,
+        ManualUnlock=1u<<4, Deleted=1u<<5, Duplicate=1u<<6, IntrinsicGridLock=1u<<7,
+        Muted=1u<<8, ManualPosition=1u<<9;
+    constexpr std::uint32_t Mask=Locked|InstrumentManual|GridProtected|ManualUnlock|Deleted|Duplicate|IntrinsicGridLock|Muted|ManualPosition;
+}
+static_assert((StemFlags::Mask & 1u)==0 && (MarkerFlags::Mask & 1u)==0, "Reserved block flag");
 struct Marker { std::uint64_t id=0,frame=0; std::uint32_t instrument=0; float velocity=0,confidence=0; std::uint32_t flags=0; };
 struct Stem { std::uint64_t id=0,frames=0; std::uint32_t instrument=0,flags=0,channels=0; std::vector<float> planar; };
 struct State {
