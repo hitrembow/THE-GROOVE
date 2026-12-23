@@ -8,6 +8,10 @@
 #include <cstring>
 int main(int argc,char**argv){
  using namespace groove;
+ bool diagnostics=false;
+ for(int i=1;i<argc;++i)if(std::strcmp(argv[i],"--diagnostics")==0)diagnostics=true;
+ // Allow diagnostics before or after the existing mode.
+ if(argc>1&&std::strcmp(argv[1],"--diagnostics")==0){--argc;++argv;}
  bool presence=argc>1&&std::strcmp(argv[1],"--presence")==0;
  bool transfer=argc>1&&std::strcmp(argv[1],"--transfer")==0;
  bool candidate=argc>1&&std::strcmp(argv[1],"--candidate")==0;
@@ -36,7 +40,8 @@ int main(int argc,char**argv){
   else if(next){auto p=recogniseAt094Experimental(a,44100,0,n);std::cout.write(reinterpret_cast<char*>(p.data()),4*p.size());}
   else if(candidate||transfer){auto p=recogniseAt093Experimental(a,44100,0,n,transfer);std::cout.write(reinterpret_cast<char*>(p.data()),4*p.size());}
   else if(presence){auto p=recogniseAt(a,44100,0,n);std::cout.write(reinterpret_cast<char*>(p.data()),4*p.size());}
-  else {auto hits=detect(a,44100,Profile::Auto,normalDetect?55:65,!normalDetect);uint32_t count=hits.size();std::cout.write(reinterpret_cast<char*>(&count),4);for(auto&h:hits){uint32_t t=h.sample;std::cout.write(reinterpret_cast<char*>(&t),4);}}
+  else {DetectDiagnostics diag;auto hits=detect(a,44100,Profile::Auto,normalDetect?55:65,!normalDetect,diagnostics?&diag:nullptr);
+   if(diagnostics)std::cerr<<"{"<<"\"framesAnalyzed\":"<<diag.framesAnalyzed<<",\"rejectedGlobalThreshold\":"<<diag.rejectedGlobalThreshold<<",\"rejectedNonPeak\":"<<diag.rejectedNonPeak<<",\"rejectedLocalThreshold\":"<<diag.rejectedLocalThreshold<<",\"rejectedEmptyContext\":"<<diag.rejectedEmptyContext<<",\"minSeparationConflicts\":"<<diag.minSeparationConflicts<<",\"rejectedMinSeparation\":"<<diag.rejectedMinSeparation<<",\"replacedPreviousHit\":"<<diag.replacedPreviousHit<<",\"acceptedNearReattack\":"<<diag.acceptedNearReattack<<",\"finalHits\":"<<diag.finalHits<<"}\n";uint32_t count=hits.size();std::cout.write(reinterpret_cast<char*>(&count),4);for(auto&h:hits){uint32_t t=h.sample;std::cout.write(reinterpret_cast<char*>(&t),4);}}
   std::cout.flush();
  }
 }
