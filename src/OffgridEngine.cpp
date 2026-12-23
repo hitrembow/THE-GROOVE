@@ -539,7 +539,8 @@ NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,Neur
             }
         }
         for(int k:ids)clear(k);
-        buildEventRegions(a,sr,hits,!r.adaptive||((r.adaptiveMode==9||r.adaptiveMode==10)&&inst==Instrument::Clap),r.adaptiveMode>=11&&inst==Instrument::Clap);
+        // Group decay-only candidates using the existing acoustic reattack test.
+        buildEventRegions(a,sr,hits,true);
         if(!hits.empty()){r.stems[dest]=std::move(a);r.hits[dest]=std::move(hits);r.supported[dest]=true;}
     };
     combine({0,1,2},2,Instrument::HiHat);
@@ -592,13 +593,13 @@ NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,Neur
     // Only clearly low, body-bearing toms are exposed. Uncertain tom energy
     // stays in residual, not relabelled as a hand drum.
     if(r.supported[10]){
-        buildEventRegions(r.stems[10],sr,r.hits[10],!r.adaptive||r.adaptiveMode>=10);
+        buildEventRegions(r.stems[10],sr,r.hits[10],true);
         auto& hits=r.hits[10];hits.erase(std::remove_if(hits.begin(),hits.end(),[&](const Hit& h){
             auto f=instrumentFeatures(r.stems[10],sr,h.sample);
             return !r.adaptive&&(h.instrumentConfidence<.65f||f[8]>std::log10(280.)||f[18]<std::log10(.62)||f[13]<-2.2);
         }),hits.end());if(hits.empty())clear(10);
     }
-    for(int k:{3,9})if(r.supported[k])buildEventRegions(r.stems[k],sr,r.hits[k],!r.adaptive||(r.adaptiveMode>=12&&k==9));
+    for(int k:{3,9})if(r.supported[k])buildEventRegions(r.stems[k],sr,r.hits[k],true);
     for(int k:{8,11,12,13,14})clear(k);
     double total=0;for(auto& c:source)for(float v:c)total+=double(v)*v;
     for(int k=0;k<15;++k){double en=0;if(r.supported[k])for(auto& c:r.stems[k])for(float v:c)en+=double(v)*v;r.energyRatio[k]=float(en/(total+1e-20));}
@@ -691,7 +692,7 @@ std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSepara
         }
         out[i]=t;
     }
-    // A moved region must not invade a stationary neighbour's ownership
+    // A moved region must not invade another region's ownership
     // on the same estimate. Iterate because cancelling a move creates a
     // new stationary neighbour. No merging, trimming or new audio weights.
     bool changed=true;
@@ -704,11 +705,18 @@ std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSepara
             if(slot<0||!reg.valid(length))continue;
             int delta=out[i]-e.sample;
             for(size_t j=0;j<hits.size();++j){
-                const auto& q=hits[j];if(i==j||q.deleted||q.duplicate||out[j]!=q.sample||sourceSlotFor(r,q)!=slot)continue;
+                const auto& q=hits[j];if(i==j||q.deleted||q.duplicate||sourceSlotFor(r,q)!=slot)continue;
                 auto other=eventRegion(q);if(!other.valid(length))continue;
                 int before=std::max(0,std::min(reg.end,other.end)-std::max(reg.begin,other.begin));
-                int after=std::max(0,std::min(reg.end+delta,other.end)-std::max(reg.begin+delta,other.begin));
-                if(after>before){out[i]=e.sample;changed=true;break;}
+                int otherDelta=out[j]-q.sample;
+                int after=std::max(0,std::min(reg.end+delta,other.end+otherDelta)-std::max(reg.begin+delta,other.begin+otherDelta));
+                bool crossed=(e.sample<q.sample&&out[i]>=out[j])||(e.sample>q.sample&&out[i]<=out[j]);
+                if(after>before||crossed){
+                    out[i]=e.sample;changed=true;
+                    auto otherLocal=stemSettings(s,q.instrument);
+                    if(!q.manualPosition&&!otherLocal.manualEdit&&!otherLocal.freeMode)out[j]=q.sample;
+                    break;
+                }
             }
         }
     }
