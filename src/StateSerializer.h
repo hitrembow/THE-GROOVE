@@ -89,6 +89,10 @@ namespace MarkerFlags {
 }
 static_assert((StemFlags::Mask & 1u)==0 && (MarkerFlags::Mask & 1u)==0, "Reserved block flag");
 struct Marker { std::uint64_t id=0,frame=0; std::uint32_t instrument=0; float velocity=0,confidence=0; std::uint32_t flags=0; };
+// NeuralSeparation wire contract: Stem::id is the zero-based model slot (0..14),
+// never the instrument ID. Stem::instrument stores modelSlotMapping(id, grouped).instrument.
+// Legacy wire decoding remains permissive; integration must validate slot identity.
+constexpr bool validStemSlot(std::uint64_t id) noexcept { return id < ModelSlotInstrumentIds.size(); }
 struct Stem { std::uint64_t id=0,frames=0; std::uint32_t instrument=0,flags=0,channels=0; std::vector<float> planar; };
 struct State {
     Legacy preferences;

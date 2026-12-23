@@ -13,6 +13,7 @@
 #include <cmath>
 #include <sstream>
 #include <locale>
+#include <optional>
 
 namespace tgstate {
 namespace json_detail {
@@ -180,6 +181,8 @@ struct HitJsonFields {
     bool locked=false, deleted=false, muted=false;
     std::string customName;
     int regionBegin=-1, regionEnd=-1, regionFadeIn=0, regionFadeOut=0, sourceSlot=-1;
+    // Optional for legacy sessions; when present, equals Marker::id, not array index.
+    std::optional<std::uint64_t> id;
 };
 
 namespace json_detail {
@@ -191,7 +194,11 @@ inline bool hitMetadata(Parser& p,HitJsonFields& h) {
     do {
         std::string key;
         if(++p.values>MaxValues||!p.string(key)||!keys.insert(key).second||!p.take(':')) return false;
-        if(key=="manualMs") {
+        if(key=="id") {
+            std::uint64_t id;
+            if(!p.uint(id,std::numeric_limits<std::uint64_t>::max())) return false;
+            h.id=id;
+        } else if(key=="manualMs") {
             if(!p.finiteNumber(h.manualMs)||std::abs(h.manualMs)>30000) return false;
         } else if(key=="gain") {
             if(!p.finiteNumber(h.gain)||h.gain<0||h.gain>std::numeric_limits<float>::max()) return false;
@@ -221,6 +228,7 @@ struct SessionJsonFields {
     std::uint64_t sourceFrameCount=0;
     std::uint64_t editCounter=0;
     std::vector<HitJsonFields> hits;
+    std::optional<std::uint32_t> activeTab;
 };
 
 // Output remains unchanged on validation failure. Unknown keys are allowed
@@ -252,6 +260,10 @@ inline bool validateSessionJson(std::string_view json,SessionJsonFields& out) {
         } else if(key=="sourceFrameCount") {
             if(!p.uint(candidate.sourceFrameCount,256ull*1024*1024/4)) return false;
             frames=true;
+        } else if(key=="activeTab") {
+            std::uint64_t v;
+            if(!p.uint(v,std::numeric_limits<std::uint32_t>::max())) return false;
+            candidate.activeTab=static_cast<std::uint32_t>(v);
         } else if(key=="editCounter") {
             if(!p.uint(candidate.editCounter,std::numeric_limits<std::uint64_t>::max())) return false;
         } else if(key=="hits") {
@@ -275,7 +287,9 @@ inline bool validateSessionJson(std::string_view json,SessionJsonFields& out) {
            candidate.sourceSampleRate<8000||!candidate.sourceFrameCount) return false;
     }
     if(candidate.emptySession&&!candidate.hits.empty()) return false;
+    std::set<std::uint64_t> hitIds;
     for(const auto& h:candidate.hits) {
+        if(h.id&&!hitIds.insert(*h.id).second) return false;
         if(h.regionBegin==-1||h.regionEnd==-1) {
             if(h.regionBegin!=-1||h.regionEnd!=-1||h.regionFadeIn||h.regionFadeOut) return false;
         } else {
@@ -285,6 +299,13 @@ inline bool validateSessionJson(std::string_view json,SessionJsonFields& out) {
         }
     }
     out=candidate; return true;
+}
+
+// Optional hit IDs must reference existing binary markers when the caller has them.
+// Missing IDs remain accepted for legacy sessions; never infer an ID from position.
+inline bool validateHitMarkerIds(const SessionJsonFields& fields,const std::set<std::uint64_t>& markerIds) {
+    for(const auto& hit:fields.hits) if(hit.id&&markerIds.count(*hit.id)==0) return false;
+    return true;
 }
 
 // Cross-check against already validated binary blocks before publication.
