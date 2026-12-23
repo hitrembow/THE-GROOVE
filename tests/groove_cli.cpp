@@ -60,10 +60,10 @@ static int swingCsv(int argc,char** argv){
  s.globalTiming.preset=Preset(int(preset));s.globalTiming.swing=swing;s.globalTiming.strength=85;
  std::vector<SwingEventDiagnostic> d;auto dest=isolatedTargets(hits,r,int(a[0].size()),sr,s,&d);
  std::cout.imbue(std::locale::classic());std::cout<<std::setprecision(10);
- std::cout<<"event_id,slot,instrument,acoustic_subtype,onset_sample,destination_sample,onset_ms,destination_ms,requested_offset_ms,applied_offset_ms,blocked_reason\n";
+ std::cout<<"event_id,slot,instrument,acoustic_subtype,onset_sample,destination_sample,onset_ms,destination_ms,requested_offset_ms,applied_offset_ms,blocked_reason,region_begin,region_end,collision_peer_onset,collision_peer_slot,overlap_before_samples,overlap_after_samples,safe_offset_ms\n";
  for(size_t i=0;i<hits.size();++i){
   const auto& h=hits[i];const auto& x=d[i];
-  std::cout<<x.eventId<<','<<sourceSlotFor(r,h)<<','<<instrumentName(x.instrument)<<','<<instrumentName(x.acousticSubtype)<<','<<h.sample<<','<<dest[i]<<','<<h.sample*1000./sr<<','<<dest[i]*1000./sr<<','<<x.requestedOffset<<','<<x.appliedOffset<<','<<x.blockedReason<<'\n';
+  std::cout<<x.eventId<<','<<sourceSlotFor(r,h)<<','<<instrumentName(x.instrument)<<','<<instrumentName(x.acousticSubtype)<<','<<h.sample<<','<<dest[i]<<','<<h.sample*1000./sr<<','<<dest[i]*1000./sr<<','<<x.requestedOffset<<','<<x.appliedOffset<<','<<x.blockedReason<<','<<x.regionBegin<<','<<x.regionEnd<<','<<x.collisionPeerOnset<<','<<x.collisionPeerSlot<<','<<x.overlapBeforeSamples<<','<<x.overlapAfterSamples<<','<<x.safeOffsetMs<<'\n';
  }
  std::cerr<<"Events: "<<hits.size()<<"; sample rate: "<<sr<<"; BPM: "<<bpm<<"; preset: "<<preset<<"; swing: "<<swing<<'\n';
  return std::cout?0:5;
