@@ -15,7 +15,8 @@ int main(int argc,char**argv){
  // Allow diagnostics before or after the existing mode.
  if(argc>1&&std::strcmp(argv[1],"--diagnostics")==0){--argc;++argv;}
  bool compare=argc>1&&std::strcmp(argv[1],"--compare-windows")==0;
- bool compareNormal=argc>2&&std::strcmp(argv[2],"--detect-default")==0;
+ bool compareNormal=false, isolated=false;
+ for(int i=2;i<argc;++i){if(std::strcmp(argv[i],"--detect-default")==0)compareNormal=true;if(std::strcmp(argv[i],"--isolated-one-shot")==0)isolated=true;}
  uint64_t inputIndex=0;
  bool presence=argc>1&&std::strcmp(argv[1],"--presence")==0;
  bool transfer=argc>1&&std::strcmp(argv[1],"--transfer")==0;
@@ -38,11 +39,13 @@ int main(int argc,char**argv){
   Audio a(2,std::vector<float>(n));
   for(auto& c:a)if(!std::cin.read(reinterpret_cast<char*>(c.data()),4*n))return 3;
   if(compare){
+   DetectDiagnostics policyDiag;
    auto hits=detect(a,44100,Profile::Auto,compareNormal?55:65,!compareNormal);
+   auto policyHits=isolated?detect(a,44100,Profile::Auto,compareNormal?55:65,!compareNormal,&policyDiag,DetectionContext::IsolatedOneShot):hits;
    std::cout<<std::setprecision(9);
    auto array=[](const Presence& p){std::cout<<"[";for(size_t k=0;k<p.size();++k){if(k)std::cout<<",";std::cout<<p[k];}std::cout<<"]";};
-   auto record=[&](int onset,int end){
-    RecognitionDiagnostics d;auto p=recogniseAt(a,44100,onset,end,&d);
+   auto record=[&](int onset,int end,RecognitionWindow window=RecognitionWindow::Default){
+    RecognitionDiagnostics d;auto p=recogniseAt(a,44100,onset,end,&d,window);
     auto top=std::max_element(p.begin(),p.end())-p.begin();
     std::cout<<"{\"valid\":"<<(d.valid?"true":"false")<<",\"end\":"<<d.end<<",\"longerEnd\":"<<d.longerEnd<<",\"observesTail\":"<<(d.observesTail?"true":"false")<<",\"closed\":"<<d.closed<<",\"tailRatio\":"<<d.tailRatio<<",\"familyBlend\":";array(d.familyBlend);
     std::cout<<",\"subtypeStage\":";array(d.subtypeStage);
@@ -57,7 +60,18 @@ int main(int argc,char**argv){
     std::cout<<"{\"onset_ms\":"<<onset*1000./44100<<",\"onset\":"<<onset<<",\"truncated\":";record(onset,end);
     std::cout<<",\"full\":";record(onset,int(n));std::cout<<"}";
    }
-   std::cout<<"]}\n";
+   std::cout<<"]";
+   if(isolated){
+    std::cout<<",\"suppressedOneShotReattacks\":"<<policyDiag.suppressedOneShotReattacks<<",\"policyEvents\":[";
+    for(size_t k=0;k<policyHits.size();++k){
+     if(k)std::cout<<",";
+     int onset=policyHits[k].sample,end=k+1<policyHits.size()?policyHits[k+1].sample:int(n);
+     std::cout<<"{\"onset\":"<<onset<<",\"onset_ms\":"<<onset*1000./44100<<",\"recognition\":";
+     record(onset,end,RecognitionWindow::IsolatedOneShot);std::cout<<"}";
+    }
+    std::cout<<"]";
+   }
+   std::cout<<"}\n";
   }
   else if(newScores){auto v=handDrumFrameScores097(a,44100);uint32_t count=v.size();std::cout.write(reinterpret_cast<char*>(&count),4);std::cout.write(reinterpret_cast<char*>(v.data()),4*v.size());}
   else if(newDense){auto hits=detectHandDrum097(a,new48?48000:new96?96000:44100);uint32_t count=hits.size();std::cout.write(reinterpret_cast<char*>(&count),4);for(auto&h:hits){uint32_t t=h.sample;std::cout.write(reinterpret_cast<char*>(&t),4);}}
