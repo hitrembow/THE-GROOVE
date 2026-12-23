@@ -654,17 +654,22 @@ static Settings stemSettings(const Settings& s,Instrument inst){
     }
     return out;
 }
-std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSeparation& r,int length,double sr,const Settings& s){
+std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSeparation& r,int length,double sr,const Settings& s,std::vector<SwingEventDiagnostic>* diagnostics){
+    if(diagnostics)diagnostics->clear();
     std::vector<int> out;out.reserve(hits.size());for(auto& h:hits)out.push_back(h.sample);
+    if(diagnostics)for(const auto& e:hits)diagnostics->push_back({e.eventId,e.instrument,e.acousticSubtype,0,0,"no_source"});
     if(!r.valid||length<=0)return out;
     for(size_t i=0;i<hits.size();++i){
         auto& e=hits[i];if(sourceSlotFor(r,e)<0)continue;
         auto local=stemSettings(s,e.instrument);
         if(e.manualPosition){local.manualEdit=true;local.applyTo=Instrument::All;}
-        int t=std::clamp(e.sample+int(std::lround(offsetMs(e,i,sr,local)*sr/1000)),0,length-1);
+        const double requested=offsetMs(e,i,sr,local);
+        auto reason=[&](const char* value){if(diagnostics)(*diagnostics)[i].blockedReason=value;};
+        if(diagnostics){(*diagnostics)[i].requestedOffset=requested;reason(e.locked?"manual_lock":local.gridLock&&structuralHit(e,sr,local.bpm)?"grid_lock":requested==0?"zero_offset_or_filter":"none");}
+        int t=std::clamp(e.sample+int(std::lround(requested*sr/1000)),0,length-1);
         if(!e.manualPosition&&!local.manualEdit&&t!=e.sample&&e.instrumentConfidence>0&&e.instrumentConfidence<.67f&&s.gridLock){
             bool overlap=std::any_of(hits.begin(),hits.end(),[&](const Hit& q){return q.instrument!=e.instrument&&structuralHit(q,sr,s.bpm)&&std::abs(q.sample-e.sample)<sr*.025;});
-            if(overlap)t=e.sample;
+            if(overlap){t=e.sample;reason("uncertain_overlap");}
         }
         // Keep automatic groove ordered within the same family. Manual
         // gestures are deliberately free to layer at the same sample.
@@ -673,22 +678,22 @@ std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSepara
             for(size_t j=0;j<hits.size();++j)if(j!=i&&hits[j].instrument==e.instrument&&!hits[j].deleted){
                 if(hits[j].sample<e.sample)lower=std::max(lower,std::min(e.sample,hits[j].sample+sep));
                 if(hits[j].sample>e.sample)upper=std::min(upper,std::max(e.sample,hits[j].sample-sep));}
-            t=std::clamp(t,lower,upper);
+            int bounded=std::clamp(t,lower,upper);if(bounded!=t)reason("ordering_limit");t=bounded;
         }
         // Automatic timing must respect original source ownership even after
         // a display reclassification. Manual gestures retain their semantics.
         if(!e.manualPosition&&!local.manualEdit&&!local.freeMode&&t!=e.sample){
             const int slot=sourceSlotFor(r,e);
             auto reg=eventRegion(e);
-            if(!reg.valid(length)||e.instrument==Instrument::Unknown||stemInstrument(r,size_t(slot))==Instrument::Unknown)t=e.sample;
+            if(!reg.valid(length)||e.instrument==Instrument::Unknown||stemInstrument(r,size_t(slot))==Instrument::Unknown){t=e.sample;reason("invalid_or_unknown_region");}
             if(s.gridLock&&!e.manualUnlock){
                 for(const auto& original:r.hits[size_t(slot)]){
                     if(original.sample!=e.sample)continue;
-                    if(structuralHit(original,sr,s.bpm)){t=e.sample;break;}
+                    if(structuralHit(original,sr,s.bpm)){t=e.sample;reason("original_grid_lock");break;}
                 }
             }
             // Never wrap a partial acoustic region across the loop boundary.
-            if(t!=e.sample&&(reg.begin+t-e.sample<0||reg.end+t-e.sample>length))t=e.sample;
+            if(t!=e.sample&&(reg.begin+t-e.sample<0||reg.end+t-e.sample>length)){t=e.sample;reason("region_boundary");}
         }
         out[i]=t;
     }
@@ -713,13 +718,15 @@ std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSepara
                 bool crossed=(e.sample<q.sample&&out[i]>=out[j])||(e.sample>q.sample&&out[i]<=out[j]);
                 if(after>before||crossed){
                     out[i]=e.sample;changed=true;
+                    if(diagnostics)(*diagnostics)[i].blockedReason="collision";
                     auto otherLocal=stemSettings(s,q.instrument);
-                    if(!q.manualPosition&&!otherLocal.manualEdit&&!otherLocal.freeMode)out[j]=q.sample;
+                    if(!q.manualPosition&&!otherLocal.manualEdit&&!otherLocal.freeMode&&out[j]!=q.sample){out[j]=q.sample;if(diagnostics)(*diagnostics)[j].blockedReason="collision";}
                     break;
                 }
             }
         }
     }
+    if(diagnostics&&sr>0)for(size_t i=0;i<hits.size();++i)(*diagnostics)[i].appliedOffset=(out[i]-hits[i].sample)*1000./sr;
     return out;
 }
 static float groupGain(const Settings& s,Instrument inst){
