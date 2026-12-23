@@ -248,7 +248,8 @@ float recognitionThreshold(Instrument inst){
     for(size_t k=2;k<modelClasses.size();++k)if(modelClasses[k]==inst){i=k-2;break;}
     return std::max(.58f,m::threshold[i]);
 }
-Presence recogniseAt(const Audio& a,double sr,int onset,int nextOnset){
+Presence recogniseAt(const Audio& a,double sr,int onset,int nextOnset,RecognitionDiagnostics* diagnostics){
+    if(diagnostics)*diagnostics={};
     if(!valid(a,sr)||onset<0||onset>=int(a[0].size()))return {};
     int end=nextOnset>onset?std::min(nextOnset,int(a[0].size())):std::min(int(a[0].size()),onset+int(.27*sr));
     auto x=eventWave(a,sr,onset,end);
@@ -264,6 +265,7 @@ Presence recogniseAt(const Audio& a,double sr,int onset,int nextOnset){
     float kick=sigmoid(specialist[7]); // specifically trained on filtered/processed actual kicks
     if(p[9]>.38f||(kick>.89f&&std::max({p[6],p[7],p[10]})<.90f))p[9]=std::max(p[9],kick*.98f);
 
+    if(diagnostics){diagnostics->valid=true;diagnostics->end=end;diagnostics->familyBlend=p;}
     float closed=sigmoid(subtype[0]);
     // Weak subtype evidence: an interrupted tail must never be treated as a
     // closed hat. Require sustained tail or natural choke plus network agreement.
@@ -274,13 +276,17 @@ Presence recogniseAt(const Audio& a,double sr,int onset,int nextOnset){
     const bool observesTail=(end-onset>=.080*sr)||(end==int(a[0].size())&&onset<.05*sr&&a[0].size()<.50*sr);
     if(observesTail&&late/(peak+1e-12)>.007)p[0]=p[2]*(1-closed);
     if(observesTail&&late/(peak+1e-12)<.025)p[1]=p[2]*closed;
+    if(diagnostics){diagnostics->closed=closed;diagnostics->observesTail=observesTail;diagnostics->tailRatio=late/(peak+1e-12);diagnostics->subtypeStage=p;}
     namespace t=candidate091;
     auto improved=logits<t::D,t::K,t::J,t::C>(v,t::mean,t::scale,t::w1,t::b1,t::w2,t::b2,t::w3,t::b3);
     for(size_t k=0;k<p.size();++k)if(t::blend[k]>0)p[k]=(1.f-t::blend[k])*p[k]+t::blend[k]*sigmoid(improved[k]);
     // 0.9.2: calibrated multi-resolution specialist, only enabled for classes
     // whose source-held-out validation supports it. Keep prior detector as fallback.
     const int longerEnd=nextOnset>onset?std::min(nextOnset,int(a[0].size())):std::min(int(a[0].size()),onset+int(.48*sr));
-    return blend092(features092(waveform092(a,sr,onset,longerEnd)),p);
+    if(diagnostics){diagnostics->candidateStage=p;diagnostics->longerEnd=longerEnd;}
+    auto result=blend092(features092(waveform092(a,sr,onset,longerEnd)),p);
+    if(diagnostics)diagnostics->finalStage=result;
+    return result;
 }
 // Experimental research path only. No replacement of validated 0.9.2 detection.
 std::array<float,17> recogniseAt093Experimental(const Audio& a,double sr,int onset,int end,bool transfer){
