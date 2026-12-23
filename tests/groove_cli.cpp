@@ -48,24 +48,24 @@ static bool readSwingWav(const char* path,groove::Audio& a,double& sr){
 }
 static int swingCsv(int argc,char** argv){
  using namespace groove;
- if(argc!=6){std::cerr<<"Usage: groove_cli --swing-diagnostics input.wav BPM preset(0-8) swing(50-75)\\n";return 2;}
+ if(argc!=6){std::cerr<<"Usage: groove_cli --swing-diagnostics input.wav BPM preset(0-8) swing(50-75)\n";return 2;}
  auto number=[](const char* p,double& v){char* end=nullptr;v=std::strtod(p,&end);return end!=p&&!*end&&std::isfinite(v);};
  double bpm,preset,swing;
  if(!number(argv[3],bpm)||!number(argv[4],preset)||!number(argv[5],swing)||bpm<=0||bpm>400||preset<0||preset>8||preset!=std::floor(preset)||swing<50||swing>75)return 2;
- Audio a;double sr=0;if(!readSwingWav(argv[2],a,sr)){std::cerr<<"Unsupported or invalid WAV (mono/stereo PCM16/24/32 or float32, max 60 seconds)\\n";return 3;}
+ Audio a;double sr=0;if(!readSwingWav(argv[2],a,sr)){std::cerr<<"Unsupported or invalid WAV (mono/stereo PCM16/24/32 or float32, max 60 seconds)\n";return 3;}
  auto r=groupVisibleStems(a,sr,bpm,separateAdaptive0102(a,sr,{},true,55,12));
- if(!r.valid){std::cerr<<"Separation failed\\n";return 4;}
+ if(!r.valid){std::cerr<<"Separation failed\n";return 4;}
  auto hits=isolatedHits(r);markStructuralHits(hits,sr,bpm);
  Settings s;s.bpm=bpm;s.gridLock=true;s.lockKicks=true;s.lockClaps=false;s.independentTiming=true;
  s.globalTiming.preset=Preset(int(preset));s.globalTiming.swing=swing;s.globalTiming.strength=85;
  std::vector<SwingEventDiagnostic> d;auto dest=isolatedTargets(hits,r,int(a[0].size()),sr,s,&d);
  std::cout.imbue(std::locale::classic());std::cout<<std::setprecision(10);
- std::cout<<"event_id,slot,instrument,acoustic_subtype,onset_sample,destination_sample,onset_ms,destination_ms,requested_offset_ms,applied_offset_ms,blocked_reason\\n";
+ std::cout<<"event_id,slot,instrument,acoustic_subtype,onset_sample,destination_sample,onset_ms,destination_ms,requested_offset_ms,applied_offset_ms,blocked_reason\n";
  for(size_t i=0;i<hits.size();++i){
   const auto& h=hits[i];const auto& x=d[i];
-  std::cout<<x.eventId<<','<<sourceSlotFor(r,h)<<','<<instrumentName(x.instrument)<<','<<instrumentName(x.acousticSubtype)<<','<<h.sample<<','<<dest[i]<<','<<h.sample*1000./sr<<','<<dest[i]*1000./sr<<','<<x.requestedOffset<<','<<x.appliedOffset<<','<<x.blockedReason<<'\\n';
+  std::cout<<x.eventId<<','<<sourceSlotFor(r,h)<<','<<instrumentName(x.instrument)<<','<<instrumentName(x.acousticSubtype)<<','<<h.sample<<','<<dest[i]<<','<<h.sample*1000./sr<<','<<dest[i]*1000./sr<<','<<x.requestedOffset<<','<<x.appliedOffset<<','<<x.blockedReason<<'\n';
  }
- std::cerr<<"Events: "<<hits.size()<<"; sample rate: "<<sr<<"; BPM: "<<bpm<<"; preset: "<<preset<<"; swing: "<<swing<<'\\n';
+ std::cerr<<"Events: "<<hits.size()<<"; sample rate: "<<sr<<"; BPM: "<<bpm<<"; preset: "<<preset<<"; swing: "<<swing<<'\n';
  return std::cout?0:5;
 }
 int main(int argc,char**argv){
