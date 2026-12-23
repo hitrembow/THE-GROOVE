@@ -41,6 +41,9 @@ foreach(t StructureTests StructureTests091 StructureTests092 StructureTests099 R
     target_compile_options(${t} PRIVATE -UNDEBUG)
   endif()
 endforeach()
+add_executable(DetectDiagnosticsTests tests/detect_diagnostics_tests.cpp)
+target_link_libraries(DetectDiagnosticsTests PRIVATE GrooveEngine)
+add_test(NAME groove-detect-diagnostics COMMAND DetectDiagnosticsTests)
 add_executable(groove_cli tests/groove_cli.cpp)
 target_link_libraries(groove_cli PRIVATE GrooveEngine)
 # The real-audio benchmarks require the private authorized corpus; no audio
@@ -76,3 +79,4 @@ target_sources(TheGroove PRIVATE src/Plugin.cpp src/StatePersistenceBridge.cpp)
 target_compile_definitions(TheGroove PRIVATE GROOVE_EXPERIMENTAL_HANDDRUM096=$<BOOL:${GROOVE_EXPERIMENTAL_HANDDRUM096}> GROOVE_EXPERIMENTAL_HANDDRUM097=$<BOOL:${GROOVE_EXPERIMENTAL_HANDDRUM097}> JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_USE_MP3AUDIOFORMAT=1)
 target_link_libraries(TheGroove PRIVATE GrooveEngine juce::juce_audio_utils juce::juce_audio_formats juce::juce_gui_extra
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
