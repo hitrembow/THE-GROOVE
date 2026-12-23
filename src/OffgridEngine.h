@@ -5,7 +5,14 @@ namespace groove {
 // Model classes are independent presence estimates, not calibrated probabilities.
 inline constexpr std::array<Instrument,15> modelClasses{Instrument::OpenHat,Instrument::ClosedHat,Instrument::HiHat,Instrument::Shaker,Instrument::Clap,Instrument::Snare,Instrument::Conga,Instrument::Bongo,Instrument::Timbale,Instrument::Kick,Instrument::Tom,Instrument::Crash,Instrument::Rimshot,Instrument::Clave,Instrument::Cowbell};
 using Presence = std::array<float,15>;
-Presence recogniseAt(const Audio&,double sr,int onset,int nextOnset=-1);
+struct RecognitionDiagnostics {
+    bool valid=false, observesTail=false;
+    int end=0, longerEnd=0;
+    float closed=0;
+    double tailRatio=0;
+    Presence familyBlend{}, subtypeStage{}, candidateStage{}, finalStage{};
+};
+Presence recogniseAt(const Audio&,double sr,int onset,int nextOnset=-1,RecognitionDiagnostics* diagnostics=nullptr);
 float recognitionThreshold(Instrument);
 // Research only; 17 outputs include hat family, tambourine and hand-drum family.
 std::array<float,17> recogniseAt093Experimental(const Audio&,double sr,int onset,int end,bool transfer);
