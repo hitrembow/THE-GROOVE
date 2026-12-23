@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <limits>
 using namespace groove;
 int main(){
     static_assert(modelClasses.size()==15);
@@ -48,6 +49,10 @@ int main(){
     auto bassRegions=detectBassSubRegions(bassTone,12000,false);
     assert(!bassRegions.empty()&&bassRegions[0].begin==0&&bassRegions[0].end<=int(bassTone[0].size()));
     assert(!bassRegions[0].experimental&&bassTone[0][1234]==bassSample);
+    assert(safePitchFallScore(0.0,55.0)==0.0);
+    assert(safePitchFallScore(55.0,0.0)==0.0);
+    assert(safePitchFallScore(std::numeric_limits<double>::infinity(),55.0)==0.0);
+    assert(std::isfinite(safePitchFallScore(55.0,110.0)));
     float gr=-1;assert(glueOutput(silence,44100,100,gr)==silence&&gr==0);
     std::cout<<"PASS: deterministic patterns, locked event, exact length, silence render and compression bypass\n";
     std::cout<<"PASS: timing coordinates, coincident class independence, unsupported stem, silence null (no synthetic instrument tests)\n";

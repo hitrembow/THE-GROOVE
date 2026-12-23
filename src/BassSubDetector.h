@@ -15,6 +15,17 @@ struct BassSubRegion {
     bool experimental = false;
 };
 
+inline double safePitchFallScore(double currentFrequency, double previousFrequency) {
+    if (!std::isfinite(currentFrequency) || !std::isfinite(previousFrequency) ||
+        currentFrequency <= 0.0 || previousFrequency <= 0.0)
+        return 0.0;
+    const double ratio = currentFrequency / previousFrequency;
+    if (!std::isfinite(ratio) || ratio <= 0.0) return 0.0;
+    const double semitones = 1200.0 * std::log2(ratio);
+    if (!std::isfinite(semitones)) return 0.0;
+    return std::clamp(-semitones / 100.0, 0.0, 1.0);
+}
+
 inline std::vector<BassSubRegion> detectBassSubRegions(const Audio& audio, double sampleRate,
                                                         bool experimental) {
     if (audio.empty() || audio.front().empty() || !std::isfinite(sampleRate) ||
@@ -73,7 +84,7 @@ inline std::vector<BassSubRegion> detectBassSubRegions(const Audio& audio, doubl
             .15 * clamp01(1 - std::max(0.0, window.decay) / 18)) * window.active;
         transient[size_t(i)] = clamp01((window.decay - previous.decay) / 5) *
             clamp01((window.ac - previous.ac) / .1) *
-            clamp01(-1200 * std::log2(window.f / previous.f) / 100);
+            safePitchFallScore(window.f, previous.f);
         proximity[size_t(i)] = std::exp(-attackDistance / .08);
     }
 
