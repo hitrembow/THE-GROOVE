@@ -34,6 +34,13 @@ int main(){
     Audio noAudio=renderPatternBank({silence},44100,128,p);
     assert(noAudio[0].size()==size_t(std::round(8*60./128*44100)));
     for(auto& c:noAudio)for(float x:c)assert(x==0);
+    Audio edgeShot(1,std::vector<float>(800,.5f));
+    RhythmPattern edgePattern;edgePattern.beats=.1;edgePattern.hits={{0,.8f,false,-1}};
+    auto edgeLoop=renderPatternBank({edgeShot},8000,120,edgePattern);
+    assert(edgeLoop.size()==1&&edgeLoop[0].size()==400);
+    assert(std::abs(edgeLoop[0].front()-edgeLoop[0].back())<1e-7f);
+    assert(edgeLoop[0].front()==0&&edgeLoop[0].back()==0);
+    assert(std::abs(edgeLoop[0][200]-.4f)<1e-6f);
     float gr=-1;assert(glueOutput(silence,44100,100,gr)==silence&&gr==0);
     std::cout<<"PASS: deterministic patterns, locked event, exact length, silence render and compression bypass\n";
     std::cout<<"PASS: timing coordinates, coincident class independence, unsupported stem, silence null (no synthetic instrument tests)\n";

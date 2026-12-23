@@ -93,6 +93,30 @@ bool patternPhaseRisk(const Audio& shot,double sr,double bpm,const RhythmPattern
  }
  return false;
 }
+static void validateLoopSeam(Audio& loop,double sr){
+ if(!valid(loop)||!std::isfinite(sr)||sr<8000||loop[0].size()<4)return;
+ const size_t n=loop[0].size();
+ float peak=0,jump=0;
+ for(const auto& channel:loop){
+  for(float sample:channel)peak=std::max(peak,std::abs(sample));
+  jump=std::max(jump,std::abs(channel.front()-channel.back()));
+ }
+ if(jump<=std::max(1e-7f,peak*.001f))return;
+ const size_t width=std::min(size_t(std::max(2,int(std::lround(sr*.005)))),n/2);
+ if(width<2)return;
+ for(auto& channel:loop){
+  if(std::abs(channel.front())>1e-8f)
+   for(size_t j=0;j<width;++j){
+    const double phase=double(j)/(width-1);
+    channel[j]*=float(.5-.5*std::cos(PI*phase));
+   }
+  if(std::abs(channel.back())>1e-8f)
+   for(size_t j=0;j<width;++j){
+    const double phase=double(width-1-j)/(width-1);
+    channel[n-width+j]*=float(.5-.5*std::cos(PI*phase));
+   }
+ }
+}
 Audio renderPatternBank(const std::vector<Audio>& shots,double sr,double bpm,const RhythmPattern& pat,int exactSamples){
  if(shots.empty()||!valid(shots.front())||sr<8000||bpm<40||bpm>240||pat.beats<=0||pat.beats>32)return {};
  int n=exactSamples>0?exactSamples:int(std::round(pat.beats*60/bpm*sr));if(n<1||n>sr*45)return {};size_t ch=shots.front().size();for(auto& x:shots)if(valid(x))ch=std::max(ch,x.size());Audio out(ch,std::vector<float>(n));
@@ -100,7 +124,7 @@ Audio renderPatternBank(const std::vector<Audio>& shots,double sr,double bpm,con
  for(int j=0;j<std::min(len,int(.025*sr));++j){bool found=false;for(auto& c:shot)if(std::abs(c[j])>=maxPeak*.025){found=true;break;}if(found){lead=j;break;}}
  int fadeIn=std::min(std::max(1,int(.0006*sr)),std::max(1,lead)),fadeOut=std::min(std::max(1,int(.010*sr)),std::max(1,len/4));
  int at=int(std::round(h.beat*60/bpm*sr))-lead;if(h.beat<0||h.beat>=pat.beats)continue;for(int j=0;j<len&&j<n;++j){int i=(at+j)%n;if(i<0)i+=n;double fi=j<fadeIn?.5-.5*std::cos(PI*j/fadeIn):1;double fo=j>=len-fadeOut?.5-.5*std::cos(PI*(len-1-j)/fadeOut):1;for(size_t c=0;c<ch;++c)out[c][i]+=float(shot[std::min(c,shot.size()-1)][j]*h.gain*fi*fo);}}
- return out;
+ validateLoopSeam(out,sr);return out;
 }
 Audio glueOutput(const Audio& a,double sr,double amount,float& gr){
  gr=0;if(!valid(a)||sr<=0||amount<=0)return a;
