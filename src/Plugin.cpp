@@ -1264,7 +1264,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         hitGain.setVisible(!creativeTab);selectedInfo.setVisible(!creativeTab);viewChoice.setVisible(!creativeTab);reclassChoice.setVisible(!creativeTab);hitName.setVisible(!creativeTab);
         kick.setVisible(!creativeTab);removeKick.setVisible(gr);removeClap.setVisible(gr);smart.setVisible(false);restoreAll.setVisible(gr);
         showSelectedBtn.setVisible(!creativeTab);fullMix.setVisible(!creativeTab);monitorInfo.setVisible(!creativeTab);glue.setVisible(gr);glueInfo.setVisible(gr);glueLabel.setVisible(gr);
-        load.setButtonText(creativeTab?"LOAD ONE-SHOT":"LOAD LOOP");buildPattern.setButtonText("GENERATE PATTERN");original.setVisible(!creativeTab);
+        load.setButtonText(creativeTab?"LOAD ONE-SHOT":"LOAD LOOP");load.setTooltip(creativeTab?"Shift-click to opt into experimental isolated one-shot analysis":"Load a loop");buildPattern.setButtonText("GENERATE PATTERN");original.setVisible(!creativeTab);
         for(size_t i=0;i<labels.size();++i)labels[i]->setVisible(labelTargets[i]->isVisible()&&labelTargets[i]!=&hitGain);resized();refreshAndPublish();
     }
     void pushPattern(){if(!patternActive)return;undoHistory.push_back(rhythm);if(undoHistory.size()>60)undoHistory.erase(undoHistory.begin());redoHistory.clear();}
@@ -1478,7 +1478,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         if(source.empty()||busy()||activeTab==2)return;
         startAnalysis();
     }
-    void loadFile(const juce::File& f){
+    void loadFile(const juce::File& f,groove::DetectionContext context=groove::DetectionContext::Default){
         if(busy())return;
         std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(f));
         if(!reader||reader->lengthInSamples<=0||reader->sampleRate<=0){info.setText("Cannot open this audio file",juce::dontSendNotification);return;}
@@ -1498,7 +1498,13 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             bpmStatus="BPM hinted by filename";
         }else bpmStatus="Check source BPM";
         fileName.setText(f.getFileName(),juce::dontSendNotification);wave.laneScroll=0;manualUndo.clear();manualRedo.clear();
-        if(activeTab==2){patternView.oneShot=&source;auto p=groove::recogniseAt(source,sr,0);patternClass.setSelectedId(p[3]>std::max(p[6],p[7])?int(I::Shaker)+1:int(I::Bongo)+1,juce::dontSendNotification);refreshAndPublish();}
+        if(activeTab==2){patternView.oneShot=&source;auto p=groove::recogniseAt(source,sr,0);
+            // Explicit opt-in only; do not publish one-shot candidates as loop hits.
+            if(context==groove::DetectionContext::IsolatedOneShot && n<2.*sr){
+                const auto candidates=groove::detect(source,sr,groove::Profile::Auto,55,false,nullptr,context);
+                if(!candidates.empty())p=groove::recogniseAt(source,sr,candidates.front().sample,-1,nullptr,groove::RecognitionWindow::IsolatedOneShot);
+            }
+            patternClass.setSelectedId(p[3]>std::max(p[6],p[7])?int(I::Shaker)+1:int(I::Bongo)+1,juce::dontSendNotification);refreshAndPublish();}
         else{double bars=n/(sr*60/bpm.getValue())/4.;zoomControl.setValue(std::max(1.,std::round(bars/2.)),juce::sendNotificationSync);refreshAndPublish();startAnalysis();}
     }
     void analyseReference(){
@@ -1723,9 +1729,10 @@ public:
         reset.onClick=[this]{if(activeTab!=0){patternActive=false;patternView.pattern=nullptr;rhythm={};shots.clear();undoHistory.clear();redoHistory.clear();}restoreGroups();for(auto* list:{&hits,&alternateHits}){list->erase(std::remove_if(list->begin(),list->end(),[](const auto& h){return h.duplicate;}),list->end());}for(auto* list:{&hits,&alternateHits})for(auto& h:*list){h.manualMs=0;h.manualPosition=false;h.locked=false;h.manualUnlock=false;h.deleted=false;h.muted=false;h.gain=1;h.customName.clear();if(h.sourceSlot>=0&&neural.valid){h.instrument=groove::stemInstrument(neural,size_t(h.sourceSlot));h.instrumentManual=false;}}wave.selected=-1;swing.setValue(50,juce::dontSendNotification);intensity.setValue(0,juce::dontSendNotification);human.setValue(0,juce::dontSendNotification);resetTimingState();refresh();};
         original.setClickingTogglesState(true);original.onClick=[this]{sourcePreview=original.getToggleState();refresh();};
         load.onClick=[this]{
-            chooser=std::make_unique<juce::FileChooser>("Choose a loop",juce::File{},"*.wav;*.aif;*.aiff;*.flac;*.mp3");
+            const bool isolated=activeTab==2&&juce::ModifierKeys::getCurrentModifiers().isShiftDown();
+            chooser=std::make_unique<juce::FileChooser>(isolated?"Choose an isolated one-shot (experimental)":activeTab==2?"Choose a one-shot":"Choose a loop",juce::File{},"*.wav;*.aif;*.aiff;*.flac;*.mp3");
             auto safe=juce::Component::SafePointer<Editor>(this);
-            chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& f){if(safe&&f.getResult().existsAsFile())safe->loadFile(f.getResult());});
+            chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe,isolated](const juce::FileChooser& f){if(safe&&f.getResult().existsAsFile())safe->loadFile(f.getResult(),isolated&&safe->activeTab==2?groove::DetectionContext::IsolatedOneShot:groove::DetectionContext::Default);});
         };
         loadRef.onClick=[this]{
             chooser=std::make_unique<juce::FileChooser>("Choose reference loop",juce::File{},"*.wav;*.aif;*.aiff;*.flac;*.mp3");
