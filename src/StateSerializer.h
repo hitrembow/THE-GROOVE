@@ -84,10 +84,12 @@ namespace StemFlags {
 namespace MarkerFlags {
     constexpr std::uint32_t Locked=1u<<1, InstrumentManual=1u<<2, GridProtected=1u<<3,
         ManualUnlock=1u<<4, Deleted=1u<<5, Duplicate=1u<<6, IntrinsicGridLock=1u<<7,
-        Muted=1u<<8, ManualPosition=1u<<9;
-    constexpr std::uint32_t Mask=Locked|InstrumentManual|GridProtected|ManualUnlock|Deleted|Duplicate|IntrinsicGridLock|Muted|ManualPosition;
+        Muted=1u<<8, ManualPosition=1u<<9, IsolatedOrigin=1u<<10;
+    constexpr std::uint32_t Mask=Locked|InstrumentManual|GridProtected|ManualUnlock|Deleted|Duplicate|IntrinsicGridLock|Muted|ManualPosition|IsolatedOrigin;
 }
 static_assert((StemFlags::Mask & 1u)==0 && (MarkerFlags::Mask & 1u)==0, "Reserved block flag");
+// IsolatedOrigin identifies the isolated timeline, independent of which timeline is active.
+// Unset means original detection (including legacy records). IDs are unique across both timelines.
 struct Marker { std::uint64_t id=0,frame=0; std::uint32_t instrument=0; float velocity=0,confidence=0; std::uint32_t flags=0; };
 // NeuralSeparation wire contract: Stem::id is the zero-based model slot (0..14),
 // never the instrument ID. Stem::instrument stores modelSlotMapping(id, grouped).instrument.
