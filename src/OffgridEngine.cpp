@@ -528,7 +528,7 @@ NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,Neur
     const int n=int(source[0].size());
     const Audio zero(source.size(),std::vector<float>(n));
     auto clear=[&](int k){r.stems[k]=zero;r.hits[k].clear();r.supported[k]=false;r.energyRatio[k]=0;};
-    auto combine=[&](std::initializer_list<int> ids,int dest,Instrument inst){
+    auto combine=[&](std::initializer_list<int> ids,int dest,Instrument inst,bool mergeDecay){
         Audio a=zero;std::vector<Hit> hits;
         for(int k:ids)if(r.supported[k]&&r.stems[k].size()==source.size()){
             for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j)a[c][j]+=r.stems[k][c][j];
@@ -539,13 +539,13 @@ NeuralSeparation groupVisibleStems(const Audio& source,double sr,double bpm,Neur
             }
         }
         for(int k:ids)clear(k);
-        // Group decay-only candidates using the existing acoustic reattack test.
-        buildEventRegions(a,sr,hits,true);
+        buildEventRegions(a,sr,hits,mergeDecay);
         if(!hits.empty()){r.stems[dest]=std::move(a);r.hits[dest]=std::move(hits);r.supported[dest]=true;}
     };
-    combine({0,1,2},2,Instrument::HiHat);
-    combine({6,7},6,Instrument::HandDrum);
-    combine({4,5},4,Instrument::Clap);
+    combine({0,1,2},2,Instrument::HiHat,true);
+    // Long hand-drum and clap tails can hide distinct fast attacks.
+    combine({6,7},6,Instrument::HandDrum,false);
+    combine({4,5},4,Instrument::Clap,false);
     // Clap ghost: suppress decay-only detections. Split one summed estimate
     // using complementary raised-cosine ownership; tails aren't independent
     // sources, so overlapped ghost/main strikes remain approximate.

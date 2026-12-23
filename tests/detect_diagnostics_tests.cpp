@@ -85,6 +85,59 @@ static void fourBongoDiagnostics(){
   for(size_t i=0;i<4;++i)check(d[i].eventId==hits[i].eventId&&d[i].instrument==Instrument::Bongo&&d[i].appliedOffset==(dest[i]-hits[i].sample)*1000./sr);
  }
 }
+static void groupedHandDrumRegionsKeepFastAttacks(){
+ const double sr=44100.;const int n=390000;
+ Audio source(2,std::vector<float>(n));
+ NeuralSeparation input;input.valid=true;input.adaptive=true;input.supported[6]=true;
+ input.stems[6]=Audio(2,std::vector<float>(n));
+ std::vector<Hit> hits;
+ for(int sample:{19140,152680,179550,208320,238160,305360,356180}){
+  Hit h;h.eventId=hits.size()+1;h.sample=sample;h.sourceSlot=6;
+  h.instrument=Instrument::HandDrum;h.instrumentConfidence=1;
+  hits.push_back(h);
+  for(auto& channel:input.stems[6])
+   for(int j=sample;j<std::min(n,sample+2200);++j)
+    channel[j]+=.1f*float(std::exp(-(j-sample)/500.));
+ }
+ input.hits[6]=hits;
+ auto expected=hits;
+ buildEventRegions(input.stems[6],sr,expected,false);
+ auto grouped=groupVisibleStems(source,sr,127,std::move(input));
+ check(grouped.grouped&&grouped.hits[6].size()==expected.size());
+ for(size_t i=0;i<expected.size();++i){
+  check(grouped.hits[6][i].sample==expected[i].sample);
+  check(grouped.hits[6][i].regionBegin==expected[i].regionBegin);
+  check(grouped.hits[6][i].regionEnd==expected[i].regionEnd);
+  check(grouped.hits[6][i].regionFadeIn==expected[i].regionFadeIn);
+  check(grouped.hits[6][i].regionFadeOut==expected[i].regionFadeOut);
+ }
+}
+static void groupedClapRegionsKeepFastAttacks(){
+ const double sr=44100.;const int n=100000;
+ Audio source(2,std::vector<float>(n));
+ NeuralSeparation input;input.valid=true;input.adaptive=true;input.supported[4]=true;
+ input.stems[4]=Audio(2,std::vector<float>(n));
+ std::vector<Hit> hits;
+ const int beat=int(std::lround(sr*60/127));
+ for(int i=0;i<4;++i){
+  const int sample=500+i*beat;
+  Hit h;h.eventId=static_cast<std::uint64_t>(i+1);h.sample=sample;h.sourceSlot=4;
+  h.instrument=Instrument::Clap;h.instrumentConfidence=1;hits.push_back(h);
+  for(auto& channel:input.stems[4])
+   for(int j=sample;j<std::min(n,sample+2200);++j)
+    channel[j]+=.1f*float(std::exp(-(j-sample)/500.));
+ }
+ input.hits[4]=hits;
+ auto expected=hits;
+ buildEventRegions(input.stems[4],sr,expected,false);
+ auto grouped=groupVisibleStems(source,sr,127,std::move(input));
+ check(grouped.grouped&&grouped.hits[4].size()==expected.size());
+ for(size_t i=0;i<expected.size();++i){
+  check(grouped.hits[4][i].sample==expected[i].sample);
+  check(grouped.hits[4][i].regionBegin==expected[i].regionBegin);
+  check(grouped.hits[4][i].regionEnd==expected[i].regionEnd);
+ }
+}
 static void swingChain177(){
  const double sr=44100.;const int n=100000;
  NeuralSeparation r;r.valid=true;r.supported[6]=true;
@@ -111,6 +164,8 @@ static void swingChain177(){
  for(size_t i=0;i<hits.size();++i)check(dest[i]==hits[i].sample);
 }
 int main(){
+ groupedHandDrumRegionsKeepFastAttacks();
+ groupedClapRegionsKeepFastAttacks();
  swingChain177();
  fourBongoDiagnostics();
  swingOwnership();
