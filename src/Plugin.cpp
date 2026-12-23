@@ -576,7 +576,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
 
     juce::ComboBox patternMode,patternClass,patternBars,patternStyle;juce::TextButton sourceAudition{"PLAY SOURCE"};juce::Rectangle<int> removalPreviewArea;
     juce::Slider density,complexity,grooveAmount,removeAmount,mixerGain,glue;
-    juce::ToggleButton protect{"PROTECT OTHERS"},delta{"DELTA LISTEN"};
+    juce::ToggleButton protect{"PROTECT OTHERS"},delta{"DELTA LISTEN"},quarterSidechain{"1/4 SIDECHAIN"};
     juce::Label creativeInfo,glueInfo,glueLabel,levelLabel,removeLabel; PatternView09 patternView;
     groove::RhythmPattern rhythm,manualBase;std::vector<groove::RhythmPattern> undoHistory,redoHistory;
     std::vector<groove::Audio> shots;bool creativeTab=false,patternActive=false,manualPattern=false;
@@ -680,7 +680,8 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         json<<"{\"emptySession\":"<<(empty?"true":"false")
             <<",\"editCounter\":"<<(editCounter+1)
             <<",\"activeTab\":"<<activeTab
-            <<",\"isolationActive\":"<<(isolationActive?"true":"false");
+            <<",\"isolationActive\":"<<(isolationActive?"true":"false")
+            <<",\"quarterNoteSidechain\":"<<(settings.quarterNoteSidechain?"true":"false");
         if(!empty){
             json<<",\"sourceDisplayName\":"<<jsonString(stem.toStdString())
                 <<",\"sourceSampleRate\":"<<waveInfo.rate
@@ -964,6 +965,8 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         source=std::move(restoredSource);neural=std::move(restoredNeural);sr=rate;wave.sr=sr;
         persistedWave=state.wave;
         isolationActive=fields.isolationActive.value_or(false)&&neural.valid&&activeTab!=2;
+        quarterSidechain.setToggleState(fields.quarterNoteSidechain.value_or(false),juce::dontSendNotification);
+        settings.quarterNoteSidechain=fields.quarterNoteSidechain.value_or(false);
         hits=isolationActive?std::move(isolated):std::move(originalHits);
         alternateHits=isolationActive?std::move(originalHits):std::move(isolated);
         smart.setToggleState(isolationActive,juce::dontSendNotification);
@@ -1195,7 +1198,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         wave.setVisible(!creativeTab);wave.manualEditor=re;patternView.setVisible(creativeTab);
         for(auto* c:std::array<juce::Component*,8>{&patternClass,&patternBars,&density,&complexity,&grooveAmount,&buildPattern,&patternStyle,&sourceAudition})c->setVisible(creativeTab);
         patternMode.setVisible(false);undoPattern.setVisible(true);redoPattern.setVisible(true);
-        creativeInfo.setVisible(creativeTab);for(auto* c:std::array<juce::Component*,9>{&protect,&delta,&extractBtn,&mixerGain,&removeAmount,&levelLabel,&removeLabel,&deepBtn,&cleanOthersBtn})c->setVisible(gr);
+        creativeInfo.setVisible(creativeTab);for(auto* c:std::array<juce::Component*,10>{&protect,&delta,&extractBtn,&mixerGain,&removeAmount,&levelLabel,&removeLabel,&deepBtn,&cleanOthersBtn,&quarterSidechain})c->setVisible(gr);
         muteBtn.setVisible(false);precisionBtn.setVisible(!creativeTab);deepBtn.setVisible(!creativeTab);protect.setVisible(!creativeTab);
         cleanOthersBtn.setVisible(gr);
         for(auto* c:std::array<juce::Component*,6>{&mode,&preset,&swing,&intensity,&human,&sense})c->setVisible(gr);
@@ -1251,6 +1254,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         settings.divisions=grid.getSelectedId()==1?4:grid.getSelectedId()==2?2:8;
         settings.freeMode=mode.getSelectedId()==3;settings.referenceMode=false;settings.manualEdit=activeTab==1;settings.gridLock=kick.getToggleState();
         settings.reference=referenceMap;settings.lockKicks=kick.getToggleState();settings.removeKick=removeKick.getToggleState();settings.removeClap=removeClap.getToggleState();settings.allowBassLock=false;settings.removeAmount=float(removeAmount.getValue()/100.);settings.protectOthers=protect.getToggleState();settings.preset=groove::Preset(std::max(0,preset.getSelectedId()-1));
+        settings.quarterNoteSidechain=quarterSidechain.getToggleState();
         bool genre=settings.preset==groove::Preset::House2026||settings.preset==groove::Preset::TechHouseGroove;
         if(settings.referenceMode||genre)settings.divisions=4;
         settings.applyTo=groove::Instrument(std::max(0,applyTo.getSelectedId()-1));
@@ -1381,7 +1385,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         if(!suppressPersistence)publishSessionEdit();
     }
     void restoreGroups(){
-        settings.removed.fill(false);settings.stemGain.fill(1.f);settings.soloInstrument=I::All;soloHitId=0;extractBtn.setButtonText("EXTRACT WAV");monitorSolo=I::All;monitorMuted.fill(false);settings.deepRemove.fill(false);delta.setToggleState(false,juce::dontSendNotification);glue.setValue(0,juce::dontSendNotification);mixerGain.setValue(100,juce::dontSendNotification);removeAmount.setValue(100,juce::dontSendNotification);removeKick.setToggleState(false,juce::dontSendNotification);removeClap.setToggleState(false,juce::dontSendNotification);
+        settings.removed.fill(false);settings.stemGain.fill(1.f);settings.soloInstrument=I::All;soloHitId=0;extractBtn.setButtonText("EXTRACT WAV");monitorSolo=I::All;monitorMuted.fill(false);settings.deepRemove.fill(false);settings.quarterNoteSidechain=false;quarterSidechain.setToggleState(false,juce::dontSendNotification);delta.setToggleState(false,juce::dontSendNotification);glue.setValue(0,juce::dontSendNotification);mixerGain.setValue(100,juce::dontSendNotification);removeAmount.setValue(100,juce::dontSendNotification);removeKick.setToggleState(false,juce::dontSendNotification);removeClap.setToggleState(false,juce::dontSendNotification);
     }
     void toggleGroup(I inst){
         if(inst==I::All)return;
@@ -1578,10 +1582,11 @@ public:
         density.setValue(55,juce::dontSendNotification);complexity.setValue(45,juce::dontSendNotification);grooveAmount.setValue(75,juce::dontSendNotification);removeAmount.setValue(100,juce::dontSendNotification);mixerGain.setValue(100,juce::dontSendNotification);glue.setValue(0,juce::dontSendNotification);
         setupLabel(density,"DENSITY");setupLabel(complexity,"COMPLEXITY");setupLabel(grooveAmount,"GROOVE AMOUNT");
         addAndMakeVisible(protect);protect.setToggleState(true,juce::dontSendNotification);addAndMakeVisible(delta);
+        addAndMakeVisible(quarterSidechain);quarterSidechain.setTooltip("Use an optional, tempo-synced quarter-note Deep Remove release. Off by default for older sessions.");
         for(auto* l:{&glueInfo,&glueLabel,&levelLabel,&removeLabel}){addAndMakeVisible(*l);l->setColour(juce::Label::textColourId,muted);}
         glueLabel.setText("THE GLUE",juce::dontSendNotification);levelLabel.setText("LEVEL",juce::dontSendNotification);removeLabel.setText("REMOVE",juce::dontSendNotification);
         for(auto* b:{&buildPattern,&undoPattern,&redoPattern,static_cast<juce::TextButton*>(&extractBtn),&muteBtn,&deepBtn,&precisionBtn,&cleanOthersBtn,&showSelectedBtn,&fullMix,&snapBtn,&freeBtn,&duplicateBtn,&deleteBtn,&resetHitBtn,&transferBtn})addAndMakeVisible(*b);
-        buildPattern.onClick=[this]{makePattern();};undoPattern.onClick=[this]{applyPatternUndo(false);};redoPattern.onClick=[this]{applyPatternUndo(true);};protect.setTooltip("Precision preserves other stems. Deep Remove with Protect Others off uses linked wideband ducking and may reduce coincident sounds.");protect.onClick=[this]{refresh();};delta.onClick=[this]{refresh();};removeAmount.onValueChange=[this]{refresh();};glue.onValueChange=[this]{refresh();};
+        buildPattern.onClick=[this]{makePattern();};undoPattern.onClick=[this]{applyPatternUndo(false);};redoPattern.onClick=[this]{applyPatternUndo(true);};protect.setTooltip("Precision preserves other stems. Deep Remove with Protect Others off uses linked wideband ducking and may reduce coincident sounds.");protect.onClick=[this]{refresh();};delta.onClick=[this]{refresh();};quarterSidechain.onClick=[this]{refresh();};removeAmount.onValueChange=[this]{refresh();};glue.onValueChange=[this]{refresh();};
         mixerGain.onValueChange=[this]{auto inst=I(std::max(0,applyTo.getSelectedId()-1));if(inst!=I::All&&neural.valid){smart.setToggleState(true,juce::dontSendNotification);settings.stemGain[size_t(inst)]=float(mixerGain.getValue()/100.);for(auto k:groove::editingClasses)if(groove::instrumentMatches(inst,k))settings.stemGain[size_t(k)]=float(mixerGain.getValue()/100.);}refresh();};
         muteBtn.onClick=[this]{auto inst=I(std::max(0,applyTo.getSelectedId()-1));if(inst!=I::All)mixerGain.setValue(mixerGain.getValue()>0?0:100);};
         extractBtn.setButtonText("EXTRACT WAV");extractBtn.produce=[this]{return stemWave();};extractBtn.onClick=[this]{auto f=stemWave();info.setText(f.existsAsFile()?"Instrument WAV saved in The Groove Exports":"No reliable stem",juce::dontSendNotification);};
@@ -1762,7 +1767,7 @@ public:
             left.removeFromTop(8);auto flags=left.removeFromTop(27);kick.setBounds(flags.removeFromLeft(140));removeKick.setBounds(flags.removeFromLeft(112));removeClap.setBounds(flags.removeFromLeft(112));
             auto buttons=right.removeFromTop(28);extractBtn.setBounds(buttons.removeFromRight(117).reduced(2,0));cleanOthersBtn.setBounds(buttons.removeFromRight(130).reduced(2,0));precisionBtn.setBounds(buttons.removeFromLeft(105).reduced(2,0));deepBtn.setBounds(buttons.removeFromLeft(115).reduced(2,0));
             right.removeFromTop(16);auto sliders2=right.removeFromTop(30);levelLabel.setBounds(sliders2.removeFromLeft(45));mixerGain.setBounds(sliders2.removeFromLeft(sliders2.getWidth()/2));removeLabel.setBounds(sliders2.removeFromLeft(60));removeAmount.setBounds(sliders2);
-            right.removeFromTop(10);auto toggles=right.removeFromTop(30);protect.setBounds(toggles.removeFromLeft(155));delta.setBounds(toggles.removeFromLeft(110));removalPreviewArea=right.removeFromTop(34).reduced(3);
+            right.removeFromTop(10);auto toggles=right.removeFromTop(30);protect.setBounds(toggles.removeFromLeft(155));delta.setBounds(toggles.removeFromLeft(110));quarterSidechain.setBounds(toggles.removeFromLeft(135));removalPreviewArea=right.removeFromTop(34).reduced(3);
             auto gg=r.removeFromTop(30);undoPattern.setBounds(gg.removeFromLeft(66));redoPattern.setBounds(gg.removeFromLeft(66));glueLabel.setBounds(gg.removeFromLeft(85));glue.setBounds(gg.removeFromLeft(170));glueInfo.setBounds(gg.removeFromLeft(210));loopPreview.setBounds(gg.removeFromLeft(145));
         }else if(activeTab==1){
             r.removeFromTop(23);auto opts=r.removeFromTop(31);profile.setBounds(opts.removeFromLeft(170).reduced(4,0));applyTo.setBounds(opts.removeFromLeft(160).reduced(4,0));bpm.setBounds(opts.removeFromLeft(130).reduced(4,0));grid.setBounds(opts.removeFromLeft(100).reduced(4,0));monitorInfo.setBounds(opts);

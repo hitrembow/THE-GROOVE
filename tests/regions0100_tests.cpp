@@ -83,7 +83,7 @@ int main(){
                  tgstate::MarkerFlags::IsolatedOrigin;
     state.markers.push_back(marker);
     state.sessionJson="{\"emptySession\":false,\"editCounter\":8,\"activeTab\":1,"
-        "\"isolationActive\":true,\"sourceDisplayName\":\"loop\",\"sourceSampleRate\":44100,"
+        "\"isolationActive\":true,\"quarterNoteSidechain\":true,\"sourceDisplayName\":\"loop\",\"sourceSampleRate\":44100,"
         "\"sourceFrameCount\":64,\"hits\":[{\"id\":42,\"isolatedOrigin\":true,"
         "\"manualMs\":7.5,\"locked\":true,\"regionBegin\":12,\"regionEnd\":40,"
         "\"regionFadeIn\":2,\"regionFadeOut\":4,\"sourceSlot\":5}]}";
@@ -95,8 +95,23 @@ int main(){
     assert(tgstate::validateSessionJson(restored.sessionJson,fields));
     assert(restored.markers.size()==1&&restored.markers[0].frame==20);
     assert(fields.hits.size()==1&&fields.hits[0].manualMs==7.5&&fields.hits[0].locked);
+    assert(fields.quarterNoteSidechain==true);
     assert(fields.hits[0].regionBegin==12&&fields.hits[0].regionEnd==40);
     assert(fields.hits[0].regionFadeIn==2&&fields.hits[0].regionFadeOut==4);
     assert(tgstate::preserveHitOnReconstruction(restored.markers[0],fields.hits[0]));
+    auto legacyJson=restored.sessionJson;
+    const auto option=legacyJson.find(",\"quarterNoteSidechain\":true");
+    assert(option!=std::string::npos);
+    legacyJson.erase(option,std::string(",\"quarterNoteSidechain\":true").size());
+    tgstate::SessionJsonFields legacyFields;
+    assert(tgstate::validateSessionJson(legacyJson,legacyFields));
+    assert(!legacyFields.quarterNoteSidechain.value_or(false));
+    auto invalidOption=restored.sessionJson;
+    const auto trueOption=invalidOption.find(",\"quarterNoteSidechain\":true");
+    assert(trueOption!=std::string::npos);
+    invalidOption.replace(trueOption,std::string(",\"quarterNoteSidechain\":true").size(),
+                          ",\"quarterNoteSidechain\":1");
+    tgstate::SessionJsonFields invalidFields;
+    assert(!tgstate::validateSessionJson(invalidOption,invalidFields));
     std::cout<<"PASS atomic regions: all 7 editing families, 44.1/48 kHz, shared export/move, duplicate, delete, bypass and overlap\n";
 }

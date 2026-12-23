@@ -1,8 +1,7 @@
 #pragma once
 // TG-0914 standalone C++17 session JSON validator.
-// Proposed wire keys (not yet mapped to Plugin.cpp): emptySession,
-// sourceDisplayName, sourceSampleRate, sourceFrameCount, editCounter, hits.
-// Other session controls are syntax-validated, not semantically interpreted.
+// Session controls are optional for backwards compatibility; absent
+// quarterNoteSidechain means the legacy disabled default.
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -240,6 +239,7 @@ struct SessionJsonFields {
     // True: isolated timeline is active; alternateHits then holds original detection.
     // False or absent: original timeline is active; alternateHits holds isolated detection.
     std::optional<bool> isolationActive;
+    std::optional<bool> quarterNoteSidechain;
 };
 
 // Output remains unchanged on validation failure. Unknown keys are allowed
@@ -275,6 +275,10 @@ inline bool validateSessionJson(std::string_view json,SessionJsonFields& out) {
             bool v;
             if(!p.boolean(v)) return false;
             candidate.isolationActive=v;
+        } else if(key=="quarterNoteSidechain") {
+            bool v;
+            if(!p.boolean(v)) return false;
+            candidate.quarterNoteSidechain=v;
         } else if(key=="activeTab") {
             std::uint64_t v;
             if(!p.uint(v,std::numeric_limits<std::uint32_t>::max())) return false;

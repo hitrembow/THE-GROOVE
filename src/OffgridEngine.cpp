@@ -681,6 +681,8 @@ static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparat
     std::vector<float> envelope(n,0.f),guard(n,0.f);
     const auto canonical=hits.empty()?isolatedHits(r):hits;
     auto raised=[](double x){return float(.5-.5*std::cos(3.141592653589793*std::clamp(x,0.,1.)));};
+    const int quarterSamples=s.quarterNoteSidechain&&std::isfinite(s.bpm)&&s.bpm>0?
+        std::max(1,int(std::lround(sr*60./std::clamp(s.bpm,20.,400.)))):0;
     bool active=false;
     for(auto& e:canonical){
         if(e.duplicate)continue;
@@ -725,6 +727,15 @@ static void deepEnvelope(Audio& result,const Audio& original,const NeuralSeparat
             float strength=std::max(hold*(.65f+.35f*dom),body*(.18f+.82f*dom*dom));
             float edge=raised(double(j-first)/pre)*raised(double(gainEnd-j)/release);
             envelope[ix]=std::max(envelope[ix],strength*edge);
+        }
+        if(quarterSamples>0){
+            const float depth=.65f+.35f*(*std::max_element(dominance.begin(),dominance.end()));
+            const int quarterEnd=std::min(n,e.sample+quarterSamples);
+            for(int j=std::max(0,e.sample-pre);j<quarterEnd;++j){
+                const float attack=raised(double(j-e.sample+pre)/pre);
+                const float release=1.f-raised(double(j-e.sample)/quarterSamples);
+                envelope[j]=std::max(envelope[j],attack*release*depth);
+            }
         }
     }
     if(!active)return;

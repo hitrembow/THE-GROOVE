@@ -20,8 +20,9 @@ audio-derived training tensors, or private sample filenames are distributed.
 - Deep uses a raised-cosine, stereo-linked envelope based on confirmed onset
   and event extent; aggressive mode (Protect Others off) ducks the remaining
   complete mixture, accepting collateral attenuation. Protected mode cuts
-  only residual with neighbour guards. Precision subtracts the estimated
-  target, not a guarantee of isolated stems. No forced quarter-note gating.
+  only residual with neighbour guards. Optional quarter-note sidechain release
+  follows source BPM and defaults off for legacy sessions. Precision subtracts
+  the estimated target, not a guarantee of isolated stems.
 - Source/host tempo remain separate. JUCE host BPM read in processBlock; local
   fallback if absent. Offline stereo-linked attack-anchored overlap/add tempo
   adaptation for preview/render at valid host tempo, independent preview

@@ -63,6 +63,7 @@ struct Settings {
     std::array<bool,size_t(Instrument::Count)> removed{};
     std::array<float,size_t(Instrument::Count)> stemGain=[] {std::array<float,size_t(Instrument::Count)> g{};g.fill(1.f);return g;}();
     float removeAmount=1.f;bool protectOthers=true;Instrument soloInstrument=Instrument::All;
+    bool quarterNoteSidechain=false;
     uint64_t soloEvent=0;
     Instrument applyTo=Instrument::All;
     Preset preset = Preset::Underground;
