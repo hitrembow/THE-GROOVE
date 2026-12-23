@@ -1,5 +1,7 @@
 #include "GrooveEngine.h"
 #include "OffgridEngine.h"
+#include "EventRegions.h"
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <cstdlib>
@@ -30,8 +32,41 @@ static void swingOwnership(){
   for(int j=23900;j<25000;++j)check(std::abs(out[0][j]-mix[0][j])<1e-6f);
  }
 }
+static void swingCollisions(){
+ const double sr=48000.;const int n=96000;
+ Audio zero(2,std::vector<float>(n));
+ NeuralSeparation r;r.valid=true;r.supported[6]=true;r.stems[6]=zero;
+ std::vector<Hit> hits;
+ for(int sample:{6000,12000}){
+  Hit h;h.sourceSlot=6;h.instrument=Instrument::Conga;h.instrumentConfidence=1;
+  h.sample=sample;h.regionBegin=sample-100;h.regionEnd=sample+4500;
+  hits.push_back(h);
+  for(auto& ch:r.stems[6])for(int j=h.regionBegin;j<h.regionEnd;++j)ch[j]=.01f;
+ }
+ r.hits[6]=hits;
+ for(int preset=0;preset<9;++preset)for(double swing:{50.,60.,75.}){
+  Settings s;s.bpm=120;s.gridLock=true;s.independentTiming=true;
+  s.globalTiming.preset=Preset(preset);s.globalTiming.swing=swing;s.globalTiming.strength=100;
+  auto dest=isolatedTargets(hits,r,n,sr,s);
+  int d0=dest[0]-hits[0].sample,d1=dest[1]-hits[1].sample;
+  check(hits[0].regionEnd+d0<=hits[1].regionBegin+d1);
+  auto out=renderIsolated(r.stems[6],r,hits,sr,s);
+  for(size_t i=0;i<hits.size();++i)for(int j=hits[i].regionBegin;j<hits[i].regionEnd;++j)
+   check(std::abs(out[0][j+dest[i]-hits[i].sample]-.01f)<1e-6f);
+ }
+ // Independent attacks separated by silence must survive acoustic grouping.
+ Audio a=zero;
+ std::vector<Hit> candidates;
+ for(int sample:{6000,9000}){
+  Hit h;h.sample=sample;h.instrument=Instrument::Clap;candidates.push_back(h);
+  for(auto& ch:a)for(int j=0;j<480;++j)ch[sample+j]=float(.1*std::exp(-j/100.)*std::cos(j*.37));
+ }
+ buildEventRegions(a,sr,candidates,true);
+ check(candidates.size()==2);
+}
 int main(){
  swingOwnership();
+ swingCollisions();
  for(double sr:{44100.,48000.,96000.})for(bool micro:{false,true})for(auto profile:{Profile::Auto,Profile::Hats,Profile::Shakers,Profile::Percussion})for(int kind=0;kind<4;++kind){
   Audio a(2,std::vector<float>(size_t(sr*.5)));
   for(int k=0;k<(kind==0?0:kind==1?1:kind==2?2:12);++k){
