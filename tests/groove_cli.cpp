@@ -8,8 +8,69 @@
 #include <cstring>
 #include <iomanip>
 #include <algorithm>
+#include <fstream>
+#include <cmath>
+#include <cstdlib>
+#include <locale>
+
+// Read RIFF PCM16/24/32 or IEEE float32, mono/stereo, at native rate.
+static bool readSwingWav(const char* path,groove::Audio& a,double& sr){
+ std::ifstream in(path,std::ios::binary);
+ auto read=[&](unsigned char* p,size_t n){return bool(in.read(reinterpret_cast<char*>(p),n));};
+ auto u16=[](const unsigned char* p){return uint32_t(p[0])|(uint32_t(p[1])<<8);};
+ auto u32=[](const unsigned char* p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);};
+ unsigned char head[12];if(!read(head,12)||std::memcmp(head,"RIFF",4)||std::memcmp(head+8,"WAVE",4))return false;
+ uint32_t format=0,channels=0,rate=0,bits=0,align=0;std::streampos dataPos{};uint32_t dataSize=0;
+ unsigned char chunk[8];
+ while(read(chunk,8)){
+  uint32_t size=u32(chunk+4);auto start=in.tellg();
+  if(!std::memcmp(chunk,"fmt ",4)){
+   unsigned char fmt[16];if(size<16||!read(fmt,16))return false;
+   format=u16(fmt);channels=u16(fmt+2);rate=u32(fmt+4);align=u16(fmt+12);bits=u16(fmt+14);
+  }else if(!std::memcmp(chunk,"data",4)){dataPos=start;dataSize=size;}
+  if(format&&dataSize)break;
+  in.seekg(start+std::streamoff(size)+std::streamoff(size&1));
+ }
+ if((channels!=1&&channels!=2)||rate<8000||rate>192000||
+    !((format==1&&(bits==16||bits==24||bits==32))||(format==3&&bits==32))||
+    align!=channels*(bits/8)||!align||dataSize%align)return false;
+ uint32_t n=dataSize/align;if(n<8||n>rate*60u)return false;
+ in.clear();in.seekg(dataPos);a.assign(2,std::vector<float>(n));sr=rate;
+ for(uint32_t j=0;j<n;++j)for(uint32_t c=0;c<channels;++c){
+  unsigned char b[4]{};if(!read(b,bits/8))return false;
+  uint32_t raw=u32(b);float v=0;
+  if(format==3)std::memcpy(&v,&raw,4);
+  else {double scale=std::ldexp(1.,bits-1);double signedValue=raw>=scale?double(raw)-2*scale:double(raw);v=float(signedValue/scale);}
+  if(!std::isfinite(v))return false;
+  a[c][j]=v;if(channels==1)a[1][j]=v;
+ }
+ return true;
+}
+static int swingCsv(int argc,char** argv){
+ using namespace groove;
+ if(argc!=6){std::cerr<<"Usage: groove_cli --swing-diagnostics input.wav BPM preset(0-8) swing(50-75)\\n";return 2;}
+ auto number=[](const char* p,double& v){char* end=nullptr;v=std::strtod(p,&end);return end!=p&&!*end&&std::isfinite(v);};
+ double bpm,preset,swing;
+ if(!number(argv[3],bpm)||!number(argv[4],preset)||!number(argv[5],swing)||bpm<=0||bpm>400||preset<0||preset>8||preset!=std::floor(preset)||swing<50||swing>75)return 2;
+ Audio a;double sr=0;if(!readSwingWav(argv[2],a,sr)){std::cerr<<"Unsupported or invalid WAV (mono/stereo PCM16/24/32 or float32, max 60 seconds)\\n";return 3;}
+ auto r=groupVisibleStems(a,sr,bpm,separateAdaptive0102(a,sr,{},true,55,12));
+ if(!r.valid){std::cerr<<"Separation failed\\n";return 4;}
+ auto hits=isolatedHits(r);markStructuralHits(hits,sr,bpm);
+ Settings s;s.bpm=bpm;s.gridLock=true;s.lockKicks=true;s.lockClaps=false;s.independentTiming=true;
+ s.globalTiming.preset=Preset(int(preset));s.globalTiming.swing=swing;s.globalTiming.strength=85;
+ std::vector<SwingEventDiagnostic> d;auto dest=isolatedTargets(hits,r,int(a[0].size()),sr,s,&d);
+ std::cout.imbue(std::locale::classic());std::cout<<std::setprecision(10);
+ std::cout<<"event_id,slot,instrument,acoustic_subtype,onset_sample,destination_sample,onset_ms,destination_ms,requested_offset_ms,applied_offset_ms,blocked_reason\\n";
+ for(size_t i=0;i<hits.size();++i){
+  const auto& h=hits[i];const auto& x=d[i];
+  std::cout<<x.eventId<<','<<sourceSlotFor(r,h)<<','<<instrumentName(x.instrument)<<','<<instrumentName(x.acousticSubtype)<<','<<h.sample<<','<<dest[i]<<','<<h.sample*1000./sr<<','<<dest[i]*1000./sr<<','<<x.requestedOffset<<','<<x.appliedOffset<<','<<x.blockedReason<<'\\n';
+ }
+ std::cerr<<"Events: "<<hits.size()<<"; sample rate: "<<sr<<"; BPM: "<<bpm<<"; preset: "<<preset<<"; swing: "<<swing<<'\\n';
+ return std::cout?0:5;
+}
 int main(int argc,char**argv){
  using namespace groove;
+ if(argc>1&&std::strcmp(argv[1],"--swing-diagnostics")==0)return swingCsv(argc,argv);
  bool diagnostics=false;
  for(int i=1;i<argc;++i)if(std::strcmp(argv[i],"--diagnostics")==0)diagnostics=true;
  // Allow diagnostics before or after the existing mode.
