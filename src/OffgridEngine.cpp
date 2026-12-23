@@ -248,9 +248,10 @@ float recognitionThreshold(Instrument inst){
     for(size_t k=2;k<modelClasses.size();++k)if(modelClasses[k]==inst){i=k-2;break;}
     return std::max(.58f,m::threshold[i]);
 }
-Presence recogniseAt(const Audio& a,double sr,int onset,int nextOnset,RecognitionDiagnostics* diagnostics){
+Presence recogniseAt(const Audio& a,double sr,int onset,int nextOnset,RecognitionDiagnostics* diagnostics,RecognitionWindow window){
     if(diagnostics)*diagnostics={};
     if(!valid(a,sr)||onset<0||onset>=int(a[0].size()))return {};
+    if(window==RecognitionWindow::IsolatedOneShot && a[0].size()<2.*sr)nextOnset=int(a[0].size());
     int end=nextOnset>onset?std::min(nextOnset,int(a[0].size())):std::min(int(a[0].size()),onset+int(.27*sr));
     auto x=eventWave(a,sr,onset,end);
     if(std::none_of(x.begin(),x.end(),[](float v){return std::isfinite(v)&&std::abs(v)>1.e-7f;}))return {};
