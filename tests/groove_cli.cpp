@@ -1,6 +1,7 @@
 // Portable float PCM stream: uint32 n, planar stereo, followed by onset/score records.
 // --detect emits little-endian uint32 count then uint32 sample offsets.
 // --presence emits 15 floats per input and uses the complete supplied window.
+// The plugin's Generate class selector is limited to Conga / Bongo and Shaker / Tambourine.
 #include "GrooveEngine.h"
 #include "OffgridEngine.h"
 #include <iostream>

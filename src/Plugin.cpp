@@ -1619,7 +1619,10 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         if(busy())return;
         std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(f));
         if(!reader||reader->lengthInSamples<=0||reader->sampleRate<=0){info.setText("Cannot open this audio file",juce::dontSendNotification);return;}
-        if(reader->lengthInSamples>reader->sampleRate*(activeTab==2?2:30)){info.setText("Prototype accepts loops up to 30 seconds",juce::dontSendNotification);return;}
+        if(reader->lengthInSamples>reader->sampleRate*(activeTab==2?2:30)){
+            info.setText(activeTab==2?"One-shots must be 2 seconds or shorter":"Loops must be 30 seconds or shorter",juce::dontSendNotification);
+            return;
+        }
         int n=int(reader->lengthInSamples),ch=std::min(2,int(reader->numChannels));
         juce::AudioBuffer<float> buffer(ch,n);if(!reader->read(&buffer,0,n,0,true,true)){info.setText("Audio read failed",juce::dontSendNotification);return;}
         tabs[size_t(activeTab)]=TabState{};
@@ -1781,6 +1784,7 @@ public:
         setupSlider(bpm,60,200,.1,128,"SOURCE BPM");setupSlider(swing,50,75,.1,58,"SWING","%");
         setupSlider(intensity,0,100,1,85,"INTENSITY","%");setupSlider(human,0,100,1,0,"HUMANIZE","%");setupSlider(sense,0,100,1,55,"DETECT","%");
         addAndMakeVisible(grooveTab);addAndMakeVisible(reTab);addAndMakeVisible(generateTab);grooveTab.setToggleState(true,juce::dontSendNotification);grooveTab.onClick=[this]{setTab(0);};reTab.onClick=[this]{setTab(1);};generateTab.onClick=[this]{setTab(2);};
+        patternClass.setTooltip("Generate currently supports two classes: Conga / Bongo and Shaker / Tambourine.");
         addAndMakeVisible(patternView);patternView.generated=&rendered;patternView.oneShot=&source;patternView.before=[this]{pushPattern();};patternView.changed=[this]{refresh();};
         addAndMakeVisible(creativeInfo);creativeInfo.setColour(juce::Label::textColourId,muted);creativeInfo.setText("Select Manual, Transfer or Generate",juce::dontSendNotification);
         combo(patternMode,{"Manual","Pattern Transfer","Generate"},1,"RE-GROOVE MODE");
