@@ -5,7 +5,33 @@
 #include <cstdlib>
 using namespace groove;
 static void check(bool ok){if(!ok){std::cerr<<"diagnostics regression\n";std::exit(1);}}
+static void swingOwnership(){
+ const double sr=48000.;const int n=96000;
+ Audio zero(2,std::vector<float>(n));
+ NeuralSeparation r;r.valid=true;
+ std::vector<Hit> hits;
+ for(int k:{9,4,5,6}){
+  r.supported[k]=true;r.stems[k]=zero;
+  Hit h;h.sourceSlot=k;h.instrument=modelClasses[k];h.instrumentConfidence=1;
+  h.sample=k==6?6000:24000;h.regionBegin=h.sample-100;h.regionEnd=h.sample+1000;
+  for(auto& ch:r.stems[k])for(int j=h.regionBegin;j<h.regionEnd;++j)ch[j]=.01f;
+  r.hits[k].push_back(h);hits.push_back(h);
+ }
+ for(int preset=0;preset<9;++preset)for(double swing:{50.,60.,75.}){
+  Settings s;s.bpm=120;s.gridLock=true;s.independentTiming=true;s.globalTiming.preset=Preset(preset);s.globalTiming.swing=swing;s.globalTiming.strength=100;
+  auto dest=isolatedTargets(hits,r,n,sr,s);
+  for(size_t i=0;i<3;++i)check(dest[i]==hits[i].sample);
+  auto reclassified=hits;reclassified[0].instrument=Instrument::Conga;
+  check(isolatedTargets(reclassified,r,n,sr,s)[0]==hits[0].sample);
+  auto mix=zero;for(int k:{9,4,5,6})for(size_t c=0;c<mix.size();++c)for(int j=0;j<n;++j)mix[c][j]+=r.stems[k][c][j];
+  auto out=renderIsolated(mix,r,hits,sr,s);
+  int delta=dest[3]-hits[3].sample;
+  for(int j=hits[3].regionBegin;j<hits[3].regionEnd;++j)check(std::abs(out[0][j+delta]-.01f)<1e-6f);
+  for(int j=23900;j<25000;++j)check(std::abs(out[0][j]-mix[0][j])<1e-6f);
+ }
+}
 int main(){
+ swingOwnership();
  for(double sr:{44100.,48000.,96000.})for(bool micro:{false,true})for(auto profile:{Profile::Auto,Profile::Hats,Profile::Shakers,Profile::Percussion})for(int kind=0;kind<4;++kind){
   Audio a(2,std::vector<float>(size_t(sr*.5)));
   for(int k=0;k<(kind==0?0:kind==1?1:kind==2?2:12);++k){
