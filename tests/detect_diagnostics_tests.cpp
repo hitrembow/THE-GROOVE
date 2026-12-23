@@ -64,7 +64,26 @@ static void swingCollisions(){
  buildEventRegions(a,sr,candidates,true);
  check(candidates.size()==2);
 }
+static void fourBongoDiagnostics(){
+ const double sr=48000.;const int n=96000;
+ NeuralSeparation r;r.valid=true;r.supported[7]=true;
+ r.stems[7]=Audio(2,std::vector<float>(n));
+ std::vector<Hit> hits;
+ for(int i=0;i<4;++i){
+  Hit h;h.eventId=i+1;h.instrument=Instrument::Bongo;h.acousticSubtype=Instrument::Bongo;h.sourceSlot=7;h.instrumentConfidence=1;
+  h.sample=6000+i*12000;h.regionBegin=h.sample-100;h.regionEnd=h.sample+1000;hits.push_back(h);
+ }
+ r.hits[7]=hits;
+ for(int preset=0;preset<9;++preset)for(double swing:{50.,60.,75.}){
+  Settings s;s.bpm=120;s.gridLock=true;s.independentTiming=true;s.globalTiming.preset=Preset(preset);s.globalTiming.swing=swing;s.globalTiming.strength=100;
+  std::vector<SwingEventDiagnostic> d;
+  auto dest=isolatedTargets(hits,r,n,sr,s,&d);
+  check(dest==isolatedTargets(hits,r,n,sr,s)&&d.size()==4);
+  for(size_t i=0;i<4;++i)check(d[i].eventId==hits[i].eventId&&d[i].instrument==Instrument::Bongo&&d[i].appliedOffset==(dest[i]-hits[i].sample)*1000./sr);
+ }
+}
 int main(){
+ fourBongoDiagnostics();
  swingOwnership();
  swingCollisions();
  for(double sr:{44100.,48000.,96000.})for(bool micro:{false,true})for(auto profile:{Profile::Auto,Profile::Hats,Profile::Shakers,Profile::Percussion})for(int kind=0;kind<4;++kind){
