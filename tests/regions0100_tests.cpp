@@ -83,7 +83,7 @@ int main(){
                  tgstate::MarkerFlags::IsolatedOrigin;
     state.markers.push_back(marker);
     state.sessionJson="{\"emptySession\":false,\"editCounter\":8,\"activeTab\":1,"
-        "\"isolationActive\":true,\"quarterNoteSidechain\":true,\"sourceDisplayName\":\"loop\",\"sourceSampleRate\":44100,"
+        "\"isolationActive\":true,\"quarterNoteSidechain\":true,\"bassSubMuted\":true,\"sourceDisplayName\":\"loop\",\"sourceSampleRate\":44100,"
         "\"sourceFrameCount\":64,\"hits\":[{\"id\":42,\"isolatedOrigin\":true,"
         "\"manualMs\":7.5,\"locked\":true,\"regionBegin\":12,\"regionEnd\":40,"
         "\"regionFadeIn\":2,\"regionFadeOut\":4,\"sourceSlot\":5}]}";
@@ -96,6 +96,7 @@ int main(){
     assert(restored.markers.size()==1&&restored.markers[0].frame==20);
     assert(fields.hits.size()==1&&fields.hits[0].manualMs==7.5&&fields.hits[0].locked);
     assert(fields.quarterNoteSidechain==true);
+    assert(fields.bassSubMuted==true);
     assert(fields.hits[0].regionBegin==12&&fields.hits[0].regionEnd==40);
     assert(fields.hits[0].regionFadeIn==2&&fields.hits[0].regionFadeOut==4);
     assert(tgstate::preserveHitOnReconstruction(restored.markers[0],fields.hits[0]));
@@ -103,9 +104,13 @@ int main(){
     const auto option=legacyJson.find(",\"quarterNoteSidechain\":true");
     assert(option!=std::string::npos);
     legacyJson.erase(option,std::string(",\"quarterNoteSidechain\":true").size());
+    const auto muteOption=legacyJson.find(",\"bassSubMuted\":true");
+    assert(muteOption!=std::string::npos);
+    legacyJson.erase(muteOption,std::string(",\"bassSubMuted\":true").size());
     tgstate::SessionJsonFields legacyFields;
     assert(tgstate::validateSessionJson(legacyJson,legacyFields));
     assert(!legacyFields.quarterNoteSidechain.value_or(false));
+    assert(!legacyFields.bassSubMuted.value_or(false));
     auto invalidOption=restored.sessionJson;
     const auto trueOption=invalidOption.find(",\"quarterNoteSidechain\":true");
     assert(trueOption!=std::string::npos);
@@ -113,5 +118,11 @@ int main(){
                           ",\"quarterNoteSidechain\":1");
     tgstate::SessionJsonFields invalidFields;
     assert(!tgstate::validateSessionJson(invalidOption,invalidFields));
+    auto invalidBassMute=restored.sessionJson;
+    const auto bassMuteOption=invalidBassMute.find(",\"bassSubMuted\":true");
+    assert(bassMuteOption!=std::string::npos);
+    invalidBassMute.replace(bassMuteOption,std::string(",\"bassSubMuted\":true").size(),
+                            ",\"bassSubMuted\":1");
+    assert(!tgstate::validateSessionJson(invalidBassMute,invalidFields));
     std::cout<<"PASS atomic regions: all 7 editing families, 44.1/48 kHz, shared export/move, duplicate, delete, bypass and overlap\n";
 }

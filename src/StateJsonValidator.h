@@ -1,7 +1,7 @@
 #pragma once
 // TG-0914 standalone C++17 session JSON validator.
 // Session controls are optional for backwards compatibility; absent
-// quarterNoteSidechain means the legacy disabled default.
+// quarterNoteSidechain and bassSubMuted mean disabled.
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -240,6 +240,7 @@ struct SessionJsonFields {
     // False or absent: original timeline is active; alternateHits holds isolated detection.
     std::optional<bool> isolationActive;
     std::optional<bool> quarterNoteSidechain;
+    std::optional<bool> bassSubMuted;
 };
 
 // Output remains unchanged on validation failure. Unknown keys are allowed
@@ -279,6 +280,10 @@ inline bool validateSessionJson(std::string_view json,SessionJsonFields& out) {
             bool v;
             if(!p.boolean(v)) return false;
             candidate.quarterNoteSidechain=v;
+        } else if(key=="bassSubMuted") {
+            bool v;
+            if(!p.boolean(v)) return false;
+            candidate.bassSubMuted=v;
         } else if(key=="activeTab") {
             std::uint64_t v;
             if(!p.uint(v,std::numeric_limits<std::uint32_t>::max())) return false;

@@ -26,6 +26,45 @@ inline double safePitchFallScore(double currentFrequency, double previousFrequen
     return std::clamp(-semitones / 100.0, 0.0, 1.0);
 }
 
+inline void muteBassSubRegions(Audio& audio, const std::vector<BassSubRegion>& regions,
+                               size_t sourceFrames, double sampleRate) {
+    if (audio.empty() || sourceFrames == 0 || !std::isfinite(sampleRate) || sampleRate <= 0.0)
+        return;
+    const size_t outputFrames = audio.front().size();
+    if (outputFrames == 0 ||
+        std::any_of(audio.begin(), audio.end(), [outputFrames](const auto& channel) {
+            return channel.size() != outputFrames;
+        }))
+        return;
+
+    std::vector<float> gain(outputFrames, 1.f);
+    for (const auto& region : regions) {
+        if (region.begin < 0 || region.end <= region.begin ||
+            static_cast<size_t>(region.end) > sourceFrames)
+            continue;
+        const auto scale = static_cast<double>(outputFrames) / static_cast<double>(sourceFrames);
+        const size_t begin = std::min(outputFrames, static_cast<size_t>(std::llround(region.begin * scale)));
+        const size_t end = std::min(outputFrames, static_cast<size_t>(std::llround(region.end * scale)));
+        if (end <= begin) continue;
+        const size_t fade = std::min(static_cast<size_t>(std::llround(sampleRate * .01)),
+                                     (end - begin) / 2);
+        for (size_t frame = begin; frame < end; ++frame) {
+            double regionGain = 0.0;
+            if (fade > 0 && frame - begin < fade) {
+                const double t = static_cast<double>(frame - begin) / static_cast<double>(fade);
+                regionGain = .5 + .5 * std::cos(bassbeta::pi * t);
+            } else if (fade > 0 && end - frame <= fade) {
+                const double t = static_cast<double>(fade - (end - frame)) / static_cast<double>(fade);
+                regionGain = .5 - .5 * std::cos(bassbeta::pi * t);
+            }
+            gain[frame] = std::min(gain[frame], static_cast<float>(regionGain));
+        }
+    }
+    for (auto& channel : audio)
+        for (size_t frame = 0; frame < outputFrames; ++frame)
+            channel[frame] *= gain[frame];
+}
+
 inline std::vector<BassSubRegion> detectBassSubRegions(const Audio& audio, double sampleRate,
                                                         bool experimental) {
     if (audio.empty() || audio.front().empty() || !std::isfinite(sampleRate) ||
