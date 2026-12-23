@@ -8,6 +8,7 @@
 #include "EventRegions.h"
 #include "RhythmicContext.h"
 #include "CreativeEngine.h"
+#include "StatePersistenceBridge.h"
 #include <atomic>
 #include <thread>
 #include <algorithm>
@@ -32,6 +33,8 @@ class Processor final:public juce::AudioProcessor {
     std::atomic<double> hostTempo{0.};
     std::atomic<int> viewPreference{0},movePreference{0};
     std::atomic<bool> syncPreference{true};
+    tgstate::StatePersistenceBridge persistenceBridge;
+    std::mutex persistenceIoMutex;
 public:
     Processor():AudioProcessor(BusesProperties().withOutput("Output",juce::AudioChannelSet::stereo(),true)) {}
     const juce::String getName() const override{return "The Groove";}
@@ -95,8 +98,39 @@ public:
     int preferredView()const{return viewPreference.load();}
     int preferredMove()const{return movePreference.load();}
     bool preferredSync()const{return syncPreference.load();}
-    void getStateInformation(juce::MemoryBlock& b)override{b.reset();juce::MemoryOutputStream o(b,false);o.writeInt(0x54473131);o.writeInt(preferredView());o.writeInt(preferredMove());o.writeBool(preferredSync());}
-    void setStateInformation(const void* data,int bytes)override{if(!data||bytes<13)return;juce::MemoryInputStream i(data,size_t(bytes),false);if(i.readInt()!=0x54473131)return;int v=i.readInt(),m=i.readInt();bool sync=i.readBool();savePreferences(std::clamp(v,0,2),std::clamp(m,0,2),sync);}
+    tgstate::StatePersistenceBridge& sessionPersistence() noexcept{return persistenceBridge;}
+    void getStateInformation(juce::MemoryBlock& b)override{
+        const std::lock_guard<std::mutex> guard(persistenceIoMutex);
+        tgstate::Bytes encoded;
+        const auto status=persistenceBridge.save(encoded);
+        const auto view=static_cast<std::uint32_t>(std::clamp(preferredView(),0,2));
+        const auto move=static_cast<std::uint32_t>(std::clamp(preferredMove(),0,2));
+        const auto sync=preferredSync();
+        if(status!=tgstate::StatePersistenceBridge::Status::ok||encoded.size()<13){
+            b.reset();
+            juce::MemoryOutputStream o(b,false);
+            o.writeInt(0x54473131);o.writeInt(static_cast<int>(view));
+            o.writeInt(static_cast<int>(move));o.writeBool(sync);
+            return;
+        }
+        // Preferences occupy the unchecksummed legacy prefix.
+        for(unsigned i=0;i<4;++i){
+            encoded[4+i]=static_cast<std::uint8_t>(view>>(8*i));
+            encoded[8+i]=static_cast<std::uint8_t>(move>>(8*i));
+        }
+        encoded[12]=sync?1u:0u;
+        b.replaceAll(encoded.data(),encoded.size());
+    }
+    void setStateInformation(const void* data,int bytes)override{
+        if(!data||bytes<13)return;
+        const std::lock_guard<std::mutex> guard(persistenceIoMutex);
+        if(persistenceBridge.restore(data,static_cast<std::size_t>(bytes))!=tgstate::StatePersistenceBridge::Status::ok)return;
+        const auto restored=persistenceBridge.capture();
+        if(restored.state){
+            const auto& prefs=restored.state->preferences;
+            savePreferences(static_cast<int>(prefs.view),static_cast<int>(prefs.move),prefs.sync);
+        }
+    }
 };
 using I=groove::Instrument;
 static constexpr std::array<I,8> laneTypes={I::Kick,I::Clap,I::ClapGhost,I::HiHat,I::Shaker,I::HandDrum,I::Tom,I::Unknown};
