@@ -232,7 +232,7 @@ std::optional<double> tempoHintFromFilename(const std::string& name,double durat
     if(candidates.size()>1&&candidates[1].first-candidates[0].first<.01)return {}; // ambiguous
     return candidates[0].second;
 }
-std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitivity,bool micro,DetectDiagnostics* diagnostics){
+std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitivity,bool micro,DetectDiagnostics* diagnostics,DetectionContext context){
     if(diagnostics)*diagnostics={};
     if(!good(a)||sr<8000) return {};
     const int n=static_cast<int>(a[0].size());
@@ -307,6 +307,19 @@ std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitiv
         }else result.push_back(hit);
     }
     std::sort(result.begin(),result.end(),[](auto& x,auto& y){return x.sample<y.sample;});
+    // Explicit offline one-shot context only. Keep the first onset and
+    // suppress nearby secondary candidates relative to the retained attack.
+    // Do not infer one-shot identity from duration alone.
+    if(context==DetectionContext::IsolatedOneShot && n<2.*sr && result.size()>1){
+        size_t kept=1;
+        for(size_t i=1;i<result.size();++i){
+            const double gap=(result[i].sample-result[kept-1].sample)*1000./sr;
+            if(gap>=30.&&gap<=89.){
+                if(diagnostics)++diagnostics->suppressedOneShotReattacks;
+            }else result[kept++]=result[i];
+        }
+        result.resize(kept);
+    }
     if(diagnostics){
         diagnostics->finalHits=result.size();
         for(size_t i=1;i<result.size();++i){
