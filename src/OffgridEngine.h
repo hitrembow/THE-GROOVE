@@ -62,6 +62,9 @@ struct SwingEventDiagnostic {
     Instrument instrument=Instrument::Unknown, acousticSubtype=Instrument::Unknown;
     double requestedOffset=0, appliedOffset=0; // milliseconds
     const char* blockedReason="none";
+    int regionBegin=-1,regionEnd=-1,collisionPeerOnset=-1,collisionPeerSlot=-1;
+    int overlapBeforeSamples=0,overlapAfterSamples=0;
+    double safeOffsetMs=0;
 };
 std::vector<int> isolatedTargets(const std::vector<Hit>&,const NeuralSeparation&,int length,double sr,const Settings&,std::vector<SwingEventDiagnostic>* diagnostics=nullptr);
 Audio renderIsolated(const Audio&,const NeuralSeparation&,const std::vector<Hit>&,double sr,const Settings&);
