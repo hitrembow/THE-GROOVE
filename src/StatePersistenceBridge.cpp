@@ -1,4 +1,5 @@
 #include "StatePersistenceBridge.h"
+#include <cstring>
 #include <new>
 #include <stdexcept>
 
@@ -69,6 +70,7 @@ StatePersistenceBridge::validateCandidate(const State& candidate, std::uint64_t&
             return Status::invalidState;
     }
     ids.clear();
+    std::size_t stemIndex = 0;
     for (const auto& stem : candidate.stems) {
         std::uint64_t bytes = 0;
         if (!ids.insert(stem.id).second || stem.frames != info.frames ||
@@ -81,8 +83,16 @@ StatePersistenceBridge::validateCandidate(const State& candidate, std::uint64_t&
         encoded += 36 + bytes;
         if (encoded > MaxState)
             return Status::resourceLimit;
-        for (float sample : stem.planar)
-            if (!std::isfinite(sample)) return Status::invalidState;
+        // The previous immutable snapshot has already passed this validation.
+        const bool sameSamples = previous && stemIndex < previous->stems.size() &&
+            stem.planar.size() == previous->stems[stemIndex].planar.size() &&
+            (stem.planar.empty() ||
+             std::memcmp(stem.planar.data(), previous->stems[stemIndex].planar.data(),
+                         stem.planar.size() * sizeof(float)) == 0);
+        if (!sameSamples)
+            for (float sample : stem.planar)
+                if (!std::isfinite(sample)) return Status::invalidState;
+        ++stemIndex;
     }
     if (encoded > MaxState) return Status::resourceLimit;
 

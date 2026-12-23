@@ -3,6 +3,7 @@
 #endif
 #include "EditorSessionSync.h"
 #include <cassert>
+#include <limits>
 
 using namespace tgstate;
 
@@ -64,4 +65,17 @@ void testStatePersistenceBridge() {
     assert(sync.commitEdit(shared,committed,&next)==EditorSessionSync::Status::ok);
     assert(decodeSavedTabs(*bridge.capture().state,children,present));
     assert(children[1].wave==shared.wave);
+
+    Stem stem;
+    stem.id=0;stem.channels=1;stem.frames=64;stem.planar.assign(64,0.25f);
+    shared.stems.push_back(stem);
+    assert(sync.commitEdit(shared,next,&committed)==EditorSessionSync::Status::ok);
+    assert(sync.commitEdit(shared,committed,&next)==EditorSessionSync::Status::ok);
+    shared.stems[0].planar[10]=std::numeric_limits<float>::quiet_NaN();
+    assert(sync.commitEdit(shared,next)==EditorSessionSync::Status::invalidState);
+    shared.stems[0].planar[10]=std::numeric_limits<float>::infinity();
+    assert(sync.commitEdit(shared,next)==EditorSessionSync::Status::invalidState);
+    assert(sync.isCurrent(next));
+    shared.stems[0].planar[10]=-0.5f;
+    assert(sync.commitEdit(shared,next,&committed)==EditorSessionSync::Status::ok);
 }
