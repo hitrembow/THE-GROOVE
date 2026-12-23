@@ -3,6 +3,7 @@
 #endif
 #include "OffgridEngine.h"
 #include "EventRegions.h"
+#include "StateJsonValidator.h"
 #include <cassert>
 #include <cmath>
 #include <algorithm>
@@ -11,6 +12,19 @@ using namespace groove;
 namespace {
 double err(const Audio& a,const Audio& b){double e=0;assert(a.size()==b.size());for(size_t c=0;c<a.size();++c){assert(a[c].size()==b[c].size());for(size_t i=0;i<a[c].size();++i)e=std::max(e,std::abs(double(a[c][i])-b[c][i]));}return e;}
 Hit hit(int at,Instrument inst){Hit h;h.sample=at;h.instrument=inst;h.instrumentConfidence=.96f;return h;}
+tgstate::Bytes pcm24Wave(std::uint32_t frames,std::uint32_t rate){
+    tgstate::Bytes bytes;
+    auto u16=[&](std::uint16_t v){bytes.push_back(std::uint8_t(v));bytes.push_back(std::uint8_t(v>>8));};
+    auto u32=[&](std::uint32_t v){for(int i=0;i<4;++i)bytes.push_back(std::uint8_t(v>>(8*i)));};
+    const auto dataBytes=frames*3;
+    for(char c:std::string("RIFF"))bytes.push_back(std::uint8_t(c));
+    u32(36+dataBytes);
+    for(char c:std::string("WAVEfmt "))bytes.push_back(std::uint8_t(c));
+    u32(16);u16(1);u16(1);u32(rate);u32(rate*3);u16(3);u16(24);
+    for(char c:std::string("data"))bytes.push_back(std::uint8_t(c));
+    u32(dataBytes);bytes.resize(44+dataBytes,0);
+    return bytes;
+}
 }
 int main(){
     // Structural fixtures on silence and arbitrary numeric buffers, not
@@ -58,5 +72,31 @@ int main(){
     assert(edgeShot[0].front()==0&&edgeShot[0].back()==0);
     assert(edgeShot[0][500]==edgeBuffer[0][500]);
     assert(eventRegionWeight(eventRegion(edge),0)==1.f&&eventRegionWeight(eventRegion(edge),999)==1.f);
+    // A moved event retains its original source frame and immutable full
+    // region; the destination offset and lock survive the session codec.
+    tgstate::State state;
+    state.legacyOnly=false;
+    state.wave=pcm24Wave(64,44100);
+    tgstate::Marker marker;
+    marker.id=42;marker.frame=20;marker.instrument=std::uint32_t(Instrument::HandDrum);
+    marker.flags=tgstate::MarkerFlags::Locked|tgstate::MarkerFlags::ManualPosition|
+                 tgstate::MarkerFlags::IsolatedOrigin;
+    state.markers.push_back(marker);
+    state.sessionJson="{\"emptySession\":false,\"editCounter\":8,\"activeTab\":1,"
+        "\"isolationActive\":true,\"sourceDisplayName\":\"loop\",\"sourceSampleRate\":44100,"
+        "\"sourceFrameCount\":64,\"hits\":[{\"id\":42,\"isolatedOrigin\":true,"
+        "\"manualMs\":7.5,\"locked\":true,\"regionBegin\":12,\"regionEnd\":40,"
+        "\"regionFadeIn\":2,\"regionFadeOut\":4,\"sourceSlot\":5}]}";
+    tgstate::Bytes encoded;
+    assert(tgstate::serialize(state,encoded));
+    tgstate::State restored;
+    assert(tgstate::deserialize(encoded.data(),encoded.size(),restored));
+    tgstate::SessionJsonFields fields;
+    assert(tgstate::validateSessionJson(restored.sessionJson,fields));
+    assert(restored.markers.size()==1&&restored.markers[0].frame==20);
+    assert(fields.hits.size()==1&&fields.hits[0].manualMs==7.5&&fields.hits[0].locked);
+    assert(fields.hits[0].regionBegin==12&&fields.hits[0].regionEnd==40);
+    assert(fields.hits[0].regionFadeIn==2&&fields.hits[0].regionFadeOut==4);
+    assert(tgstate::preserveHitOnReconstruction(restored.markers[0],fields.hits[0]));
     std::cout<<"PASS atomic regions: all 7 editing families, 44.1/48 kHz, shared export/move, duplicate, delete, bypass and overlap\n";
 }
