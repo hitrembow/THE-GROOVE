@@ -1,0 +1,43 @@
+name: macOS plugins smoke build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure universal macOS build
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+      - name: Build VST3 and AU
+        run: cmake --build build --config Release --parallel 3 --target TheGroove_VST3 TheGroove_AU
+      - name: Package plugin bundles
+        shell: bash
+        run: |
+          set -euo pipefail
+          vst="$(find build -type d -name 'The Groove.vst3' -print -quit)"
+          au="$(find build -type d -name 'The Groove.component' -print -quit)"
+          test -n "$vst" && test -n "$au"
+          mkdir -p plugin-bundles
+          ditto "$vst" 'plugin-bundles/The Groove.vst3'
+          ditto "$au" 'plugin-bundles/The Groove.component'
+          ditto -c -k --sequesterRsrc plugin-bundles The-Groove-plugins.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: The-Groove-macOS-Universal-Plugins
+          path: The-Groove-plugins.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Report built architectures
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          for ext in vst3 component; do
+            bundle="$(find build -type d -name "The Groove.$ext" -print -quit)"
+            test -n "$bundle"
+            echo "Architecture info for $bundle"
+            lipo -info "$bundle/Contents/MacOS/The Groove"
+          done
