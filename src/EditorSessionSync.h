@@ -43,15 +43,15 @@ public:
     // Commit each completed user edit on the message thread, using the
     // revision from which the candidate was derived. On staleRevision,
     // rehydrate rather than blindly retrying with a fresh token.
-    Status commitEdit(State candidate, const Token& expected) {
+    Status commitEdit(State candidate, const Token& expected, Token* published=nullptr) {
         if (closed_) return Status::staleRevision;
-        return bridge_.publish(std::move(candidate), expected);
+        return bridge_.publish(std::move(candidate), expected, published);
     }
 
     // Deliver worker results via a lifetime-safe message-thread callback.
     // Never call through an Editor pointer after its lifetime ends.
-    Status acceptWorkerResult(State candidate, const Token& launchedFrom) {
-        return commitEdit(std::move(candidate), launchedFrom);
+    Status acceptWorkerResult(State candidate, const Token& launchedFrom, Token* published=nullptr) {
+        return commitEdit(std::move(candidate), launchedFrom, published);
     }
 
     // Explicit close protocol, before destroying Editor-owned data:

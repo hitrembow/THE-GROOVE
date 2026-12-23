@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <iostream>
 using namespace groove;
+void testStatePersistenceBridge();
 namespace {
 double err(const Audio& a,const Audio& b){double e=0;assert(a.size()==b.size());for(size_t c=0;c<a.size();++c){assert(a[c].size()==b[c].size());for(size_t i=0;i<a[c].size();++i)e=std::max(e,std::abs(double(a[c][i])-b[c][i]));}return e;}
 Hit hit(int at,Instrument inst){Hit h;h.sample=at;h.instrument=inst;h.instrumentConfidence=.96f;return h;}
@@ -28,6 +29,7 @@ tgstate::Bytes pcm24Wave(std::uint32_t frames,std::uint32_t rate){
 }
 }
 int main(){
+    testStatePersistenceBridge();
     // Structural fixtures on silence and arbitrary numeric buffers, not
     // generated instruments or training data. Real recording tests external.
     for(double sr:{44100.,48000.}){

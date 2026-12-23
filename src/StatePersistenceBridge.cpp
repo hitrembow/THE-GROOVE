@@ -23,7 +23,9 @@ StatePersistenceBridge::Capture StatePersistenceBridge::capture() const {
 }
 
 StatePersistenceBridge::Status
-StatePersistenceBridge::validateCandidate(const State& candidate) {
+StatePersistenceBridge::validateCandidate(const State& candidate, std::uint64_t& tabDecoded,
+                                          const State* previous, std::uint64_t previousTabDecoded) {
+    tabDecoded=0;
     if (candidate.preferences.view > 2 || candidate.preferences.move > 2)
         return Status::invalidState;
 
@@ -85,19 +87,35 @@ StatePersistenceBridge::validateCandidate(const State& candidate) {
     if (encoded > MaxState) return Status::resourceLimit;
 
     if (!candidate.tabs.empty()) {
+        // Reuse validation only for identical payloads and referenced WAVs.
+        bool unchanged=previous && previous->tabs.size()==candidate.tabs.size();
+        for (std::size_t i=0; i<candidate.tabs.size(); ++i) {
+            const auto& tab=candidate.tabs[i];
+            if (tab.index == std::min(fields.activeTab.value_or(0),2u))
+                return Status::invalidSession;
+            if (encoded > MaxState - (i==0?40:16) ||
+                tab.data.size() > MaxState - encoded - (i==0?40:16))
+                return Status::resourceLimit;
+            encoded += (i==0?40:16) + tab.data.size();
+            if (unchanged) {
+                const auto& old=previous->tabs[i];
+                unchanged=tab.index==old.index && tab.waveRef==old.waveRef &&
+                          tab.data==old.data &&
+                          (tab.waveRef!=1 || candidate.wave==previous->wave);
+            }
+        }
+        if (unchanged) {
+            if (previousTabDecoded > MaxState-decoded) return Status::resourceLimit;
+            tabDecoded=previousTabDecoded;
+            return Status::ok;
+        }
         std::array<State,2> saved;
         std::array<bool,2> present{};
         if (!decodeSavedTabs(candidate, saved, present)) return Status::invalidState;
-        if (encoded > MaxState - 24) return Status::resourceLimit;
-        encoded += 24;
         for (const auto& tab : candidate.tabs) {
-            if (tab.index == std::min(fields.activeTab.value_or(0),2u))
-                return Status::invalidSession;
-            if (encoded > MaxState - 16 || tab.data.size() > MaxState - encoded - 16)
-                return Status::resourceLimit;
-            encoded += 16 + tab.data.size();
             const auto& child = saved[tab.index];
-            const auto status = validateCandidate(child);
+            std::uint64_t nested=0;
+            const auto status = validateCandidate(child,nested);
             if (status != Status::ok) return status;
             WaveInfo childInfo;
             std::uint64_t childBytes = 0;
@@ -106,10 +124,12 @@ StatePersistenceBridge::validateCandidate(const State& candidate) {
                 return Status::invalidState;
             if (childBytes > MaxState - decoded) return Status::resourceLimit;
             decoded += childBytes;
+            tabDecoded += childBytes;
             for (const auto& stem : child.stems) {
                 if (!audioSize(stem.channels, stem.frames, childBytes) ||
                     childBytes > MaxState - decoded) return Status::resourceLimit;
                 decoded += childBytes;
+                tabDecoded += childBytes;
             }
             SessionJsonFields childFields;
             if (!validateSessionJson(child.sessionJson, childFields) ||
@@ -130,8 +150,6 @@ StatePersistenceBridge::save(Bytes& destination) const {
     try {
         const auto current = capture();
         if (!current.state) return Status::invalidState;
-        const auto status = validateCandidate(*current.state);
-        if (status != Status::ok) return status;
         Bytes encoded;
         if (!serialize(*current.state, encoded)) return Status::invalidState;
         destination.swap(encoded);
@@ -149,7 +167,8 @@ StatePersistenceBridge::restore(const void* data, std::size_t size) {
     try {
         State candidate;
         if (!deserialize(data, size, candidate)) return Status::invalidState;
-        const auto status = validateCandidate(candidate);
+        std::uint64_t tabDecoded=0;
+        const auto status = validateCandidate(candidate,tabDecoded);
         if (status != Status::ok) return status;
 
         Snapshot next = std::make_shared<const State>(std::move(candidate));
@@ -159,6 +178,7 @@ StatePersistenceBridge::restore(const void* data, std::size_t size) {
             std::lock_guard<std::mutex> lock(mutex_);
             snapshot_.swap(next);
             revision_.swap(nextRevision);
+            tabDecoded_=tabDecoded;
         }
         return Status::ok;
     } catch (const std::bad_alloc&) {
@@ -169,10 +189,18 @@ StatePersistenceBridge::restore(const void* data, std::size_t size) {
 }
 
 StatePersistenceBridge::Status
-StatePersistenceBridge::publish(State candidate, const Token& expectedRevision) {
-    if (!isCurrent(expectedRevision)) return Status::staleRevision;
+StatePersistenceBridge::publish(State candidate, const Token& expectedRevision, Token* publishedRevision) {
     try {
-        const auto status = validateCandidate(candidate);
+        Snapshot previous;
+        std::uint64_t previousTabDecoded=0;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!expectedRevision || revision_ != expectedRevision) return Status::staleRevision;
+            previous=snapshot_;
+            previousTabDecoded=tabDecoded_;
+        }
+        std::uint64_t tabDecoded=0;
+        const auto status = validateCandidate(candidate,tabDecoded,previous.get(),previousTabDecoded);
         if (status != Status::ok) return status;
         Snapshot next = std::make_shared<const State>(std::move(candidate));
         Token nextRevision = std::make_shared<const Revision>();
@@ -182,6 +210,8 @@ StatePersistenceBridge::publish(State candidate, const Token& expectedRevision) 
                 return Status::staleRevision;
             snapshot_.swap(next);
             revision_.swap(nextRevision);
+            tabDecoded_=tabDecoded;
+            if (publishedRevision) *publishedRevision = revision_;
         }
         return Status::ok;
     } catch (const std::bad_alloc&) {

@@ -77,7 +77,7 @@ public:
     // mutable buffer. Validate before taking the publication lock.
     // Publish only if expectedRevision is still current, then replace it.
     // Used by both user edits and completed background jobs.
-    Status publish(State candidate, const Token& expectedRevision);
+    Status publish(State candidate, const Token& expectedRevision, Token* publishedRevision=nullptr);
 
     // Replace the current revision without changing the snapshot, to reject
     // pending jobs when the owner cancels work or changes job selection.
@@ -93,11 +93,13 @@ private:
     // enforce the final Plugin.cpp field mappings, decoded audio validity,
     // stable-ID references and peak temporary allocation budget. The two
     // existing codecs alone do not yet provide all these guarantees.
-    static Status validateCandidate(const State& candidate);
+    static Status validateCandidate(const State& candidate, std::uint64_t& tabDecoded,
+                                    const State* previous=nullptr, std::uint64_t previousTabDecoded=0);
 
     mutable std::mutex mutex_;
     Snapshot snapshot_;
     Token revision_;
+    std::uint64_t tabDecoded_=0;
 };
 
 // Processor owns the bridge for its entire lifetime. Editor hydrates from

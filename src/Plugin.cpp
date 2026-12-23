@@ -601,6 +601,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         int preset=2;
         bool protect=true;I monitorSolo=I::All;std::uint64_t soloHitId=0;
         juce::String stem="Loop",filename="No sample loaded";I manualInstrument=I::All;
+        std::optional<tgstate::SavedTab> persisted;
     };
     std::array<TabState,3> tabs;
 
@@ -930,78 +931,22 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         if(!buildSessionJson(state))return false;
         const tgstate::Bytes* previousWave=nullptr;
         for(int index=0;index<2;++index){
-            if(index==activeTab||tabs[size_t(index)].source.empty())continue;
-            tgstate::State child;
-            if(!buildSavedTab(tabs[size_t(index)],child,editCounter+1))return false;
-            tgstate::SavedTab saved;saved.index=std::uint32_t(index);
-            if(!state.wave.empty()&&child.wave==state.wave)saved.waveRef=1;
-            else if(previousWave&&child.wave==*previousWave)saved.waveRef=2;
-            if(!tgstate::serialize(child,saved.data,saved.waveRef!=0))return false;
-            state.tabs.push_back(std::move(saved));
-            previousWave=&tabs[size_t(index)].sourceWave;
-        }
-        return true;
-    }
-    bool matchesCurrentSession(const tgstate::State& state,const std::string& sessionJson)const{
-        if(state.legacyOnly||state.sessionJson!=sessionJson||state.wave!=persistedWave||
-           state.preferences.view!=static_cast<std::uint32_t>(std::clamp(proc.preferredView(),0,2))||
-           state.preferences.move!=static_cast<std::uint32_t>(std::clamp(proc.preferredMove(),0,2))||
-           state.preferences.sync!=proc.preferredSync())return false;
-        size_t markerIndex=0;
-        auto matchesMarkers=[&](const std::vector<groove::Hit>& list,bool isolated){
-            for(const auto& hit:list){
-                if(markerIndex>=state.markers.size())return false;
-                const auto& marker=state.markers[markerIndex++];
-                if(marker.id!=hit.eventId||marker.frame!=static_cast<std::uint64_t>(hit.sample)||
-                   marker.instrument!=static_cast<std::uint32_t>(hit.instrument)||
-                   marker.velocity!=hit.gain||marker.confidence!=hit.confidence||
-                   marker.flags!=markerFlags(hit,isolated))return false;
-            }
-            return true;
-        };
-        if(!source.empty()){
-            if(!matchesMarkers(hits,isolationActive)||
-               !matchesMarkers(alternateHits,!isolationActive)||
-               !matchesMarkers(bassSubMarkers,false))return false;
-        }
-        if(markerIndex!=state.markers.size())return false;
-        size_t stemIndex=0;
-        for(size_t slot=0;slot<neural.stems.size();++slot){
-            const auto& audio=neural.stems[slot];
-            if(audio.empty())continue;
-            if(stemIndex>=state.stems.size())return false;
-            const auto& saved=state.stems[stemIndex++];
-            if(saved.id!=slot||saved.instrument!=tgstate::modelSlotMapping(slot,neural.grouped).instrument||
-               saved.channels!=audio.size()||saved.frames!=audio.front().size()||
-               saved.planar.size()!=saved.frames*saved.channels||
-               saved.flags!=((neural.supported[slot]?tgstate::StemFlags::Supported:0u)|
-                   (neural.grouped?tgstate::StemFlags::Grouped:0u)|
-                   (neural.adaptive?tgstate::StemFlags::Adaptive:0u)))return false;
-            size_t offset=0;
-            for(const auto& channel:audio){
-                if(channel.size()!=saved.frames||
-                   !std::equal(channel.begin(),channel.end(),saved.planar.begin()+static_cast<std::ptrdiff_t>(offset)))return false;
-                offset+=channel.size();
-            }
-            if(offset!=saved.planar.size())return false;
-        }
-        if(stemIndex!=state.stems.size())return false;
-        size_t savedIndex=0;
-        const tgstate::Bytes* previousWave=nullptr;
-        for(int index=0;index<2;++index){
-            const auto& tab=tabs[size_t(index)];
+            auto& tab=tabs[size_t(index)];
             if(index==activeTab||tab.source.empty())continue;
-            if(savedIndex>=state.tabs.size())return false;
-            const auto& saved=state.tabs[savedIndex++];
-            tgstate::State child;tgstate::Bytes encoded;
-            if(!buildSavedTab(tab,child,editCounter))return false;
-            const std::uint32_t reference=!state.wave.empty()&&child.wave==state.wave?1:
-                previousWave&&child.wave==*previousWave?2:0;
-            if(saved.index!=std::uint32_t(index)||saved.waveRef!=reference||
-               !tgstate::serialize(child,encoded,reference!=0)||saved.data!=encoded)return false;
+            const std::uint32_t reference=!state.wave.empty()&&tab.sourceWave==state.wave?1:
+                previousWave&&tab.sourceWave==*previousWave?2:0;
+            // Inactive tab content is immutable until it becomes active again.
+            if(!tab.persisted||tab.persisted->waveRef!=reference){
+                tgstate::State child;
+                if(!buildSavedTab(tab,child,editCounter+1))return false;
+                tgstate::SavedTab saved;saved.index=std::uint32_t(index);saved.waveRef=reference;
+                if(!tgstate::serialize(child,saved.data,reference!=0))return false;
+                tab.persisted=std::move(saved);
+            }
+            state.tabs.push_back(*tab.persisted);
             previousWave=&tab.sourceWave;
         }
-        return savedIndex==state.tabs.size();
+        return true;
     }
     void publishSessionEdit(const tgstate::EditorSessionSync::Token* expectedOverride=nullptr){
         if(suppressPersistence)return;
@@ -1022,15 +967,13 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             info.setText("Session could not be saved: invalid or oversized audio/edit data",juce::dontSendNotification);
             return;
         }
-        const auto publishedJson=candidate.sessionJson;
+        tgstate::EditorSessionSync::Token published;
         const auto status=expectedOverride?
-            sessionSync.acceptWorkerResult(std::move(candidate),expected):
-            sessionSync.commitEdit(std::move(candidate),expected);
+            sessionSync.acceptWorkerResult(std::move(candidate),expected,&published):
+            sessionSync.commitEdit(std::move(candidate),expected,&published);
         if(status==tgstate::EditorSessionSync::Status::ok){
             ++editCounter;
-            const auto current=sessionSync.captureForHydration();
-            if(current.state&&matchesCurrentSession(*current.state,publishedJson))
-                hydratedRevision=current.revision;
+            hydratedRevision=std::move(published);
             return;
         }
         if(status==tgstate::EditorSessionSync::Status::staleRevision){
@@ -1517,6 +1460,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         if(busy()||tab<0||tab>2)return;
         if(tab!=activeTab){
             rememberTiming();proc.stop();const int previousTab=activeTab;auto& old=tabs[size_t(previousTab)];
+            old.persisted.reset();
             old.initialized=true;
             old.source=std::move(source);old.sourceWave=std::move(persistedWave);
             old.rendered=std::move(rendered);old.drums=std::move(drumAnalysis);old.neural=std::move(neural);
@@ -2056,7 +2000,7 @@ public:
         bpm.onDragEnd=[this]{refresh();};
         for(auto* slider:{&swing,&intensity,&human})slider->onValueChange=[this]{refresh();};
         sense.onDragEnd=[this]{analyse();};sense.onValueChange=[this]{if(!sense.isMouseButtonDown())analyse();};
-        kick.onClick=[this]{refresh();};play.onClick=[this]{refresh();proc.play();};stop.onClick=[this]{proc.stop();};
+        kick.onClick=[this]{refresh();};play.onClick=[this]{proc.play();};stop.onClick=[this]{proc.stop();};
         reset.onClick=[this]{if(activeTab!=0){patternActive=false;patternView.pattern=nullptr;rhythm={};shots.clear();undoHistory.clear();redoHistory.clear();}restoreGroups();for(auto* list:{&hits,&alternateHits}){list->erase(std::remove_if(list->begin(),list->end(),[](const auto& h){return h.duplicate;}),list->end());}for(auto* list:{&hits,&alternateHits})for(auto& h:*list){h.manualMs=0;h.manualPosition=false;h.locked=false;h.manualUnlock=false;h.deleted=false;h.muted=false;h.gain=1;h.customName.clear();if(h.sourceSlot>=0&&neural.valid){h.instrument=groove::stemInstrument(neural,size_t(h.sourceSlot));h.instrumentManual=false;}}wave.selected=-1;swing.setValue(50,juce::dontSendNotification);intensity.setValue(0,juce::dontSendNotification);human.setValue(0,juce::dontSendNotification);resetTimingState();refresh();};
         original.setClickingTogglesState(true);original.onClick=[this]{sourcePreview=original.getToggleState();refresh();};
         load.onClick=[this]{
