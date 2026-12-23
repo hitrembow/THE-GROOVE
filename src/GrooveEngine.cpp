@@ -232,7 +232,8 @@ std::optional<double> tempoHintFromFilename(const std::string& name,double durat
     if(candidates.size()>1&&candidates[1].first-candidates[0].first<.01)return {}; // ambiguous
     return candidates[0].second;
 }
-std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitivity,bool micro){
+std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitivity,bool micro,DetectDiagnostics* diagnostics){
+    if(diagnostics)*diagnostics={};
     if(!good(a)||sr<8000) return {};
     const int n=static_cast<int>(a[0].size());
     if(n<8)return {};
@@ -267,6 +268,7 @@ std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitiv
         }
         flux[k]=sum; low[k]=all>1e-12?bass/all:0;
     }
+    if(diagnostics)diagnostics->framesAnalyzed=frames;
     const double highest=*std::max_element(flux.begin(),flux.end());
     if(highest<1e-7)return {};
     sensitivity=clamp(sensitivity,0.,100.);
@@ -275,15 +277,15 @@ std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitiv
     std::vector<Hit> result;
     for(size_t k=0;k<frames;++k){
         double v=flux[k];
-        if(v<highest*(.025-.00020*sensitivity))continue;
-        if((k>0&&flux[k-1]>=v)||(k+1<frames&&flux[k+1]>v))continue;
+        if(v<highest*(.025-.00020*sensitivity)){if(diagnostics)++diagnostics->rejectedGlobalThreshold;continue;}
+        if((k>0&&flux[k-1]>=v)||(k+1<frames&&flux[k+1]>v)){if(diagnostics)++diagnostics->rejectedNonPeak;continue;}
         std::vector<double> local;
         for(int j=std::max(0,int(k)-radius);j<=std::min(int(frames)-1,int(k)+radius);++j)if(std::abs(j-int(k))>2)local.push_back(flux[j]);
-        if(local.empty())continue;
+        if(local.empty()){if(diagnostics)++diagnostics->rejectedEmptyContext;continue;}
         auto mid=local.begin()+local.size()/2;
         std::nth_element(local.begin(),mid,local.end());
         const double median=*mid;
-        if(v<median*(3.25-.021*sensitivity)+highest*.007)continue;
+        if(v<median*(3.25-.021*sensitivity)+highest*.007){if(diagnostics)++diagnostics->rejectedLocalThreshold;continue;}
         // Seek the first meaningful amplitude rise near the spectral-flux peak.
         int center=int(k)*hop;
         int left=std::max(0,center-int((micro?.006:.014)*sr)),right=std::min(n-1,center+int((micro?.010:.021)*sr));
@@ -297,10 +299,21 @@ std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitiv
         double bass=0;for(size_t j=k;j<std::min(frames,k+5);++j)bass=std::max(bass,low[j]);
         Hit hit{start,float(clamp(v/highest,0.,1.)),float(bass),false,0};
         if(!result.empty()&&start-result.back().sample<minSep){
-            if(hit.confidence>result.back().confidence*1.25f)result.back()=hit;
+            if(diagnostics)++diagnostics->minSeparationConflicts;
+            if(hit.confidence>result.back().confidence*1.25f){
+                if(diagnostics)++diagnostics->replacedPreviousHit;
+                result.back()=hit;
+            }else if(diagnostics)++diagnostics->rejectedMinSeparation;
         }else result.push_back(hit);
     }
     std::sort(result.begin(),result.end(),[](auto& x,auto& y){return x.sample<y.sample;});
+    if(diagnostics){
+        diagnostics->finalHits=result.size();
+        for(size_t i=1;i<result.size();++i){
+            const double gap=(result[i].sample-result[i-1].sample)*1000./sr;
+            if(gap>=30.&&gap<=89.)++diagnostics->acceptedNearReattack;
+        }
+    }
     return result;
 }
 namespace {
