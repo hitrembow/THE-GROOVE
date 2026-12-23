@@ -1,13 +1,18 @@
 #pragma once
 // TG-0914 standalone C++17 session JSON validator.
 // Proposed wire keys (not yet mapped to Plugin.cpp): emptySession,
-// sourceDisplayName, sourceSampleRate, sourceFrameCount.
+// sourceDisplayName, sourceSampleRate, sourceFrameCount, editCounter, hits.
 // Other session controls are syntax-validated, not semantically interpreted.
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <set>
+#include <vector>
+#include <limits>
+#include <cmath>
+#include <sstream>
+#include <locale>
 
 namespace tgstate {
 namespace json_detail {
@@ -123,6 +128,27 @@ struct Parser {
         }
         return true;
     }
+    bool boolean(bool& v) {
+        if(literal("true")) { v=true; return true; }
+        if(literal("false")) { v=false; return true; }
+        return false;
+    }
+    bool finiteNumber(double& v) {
+        ws(); const auto start=i;
+        if(!number()) return false;
+        std::istringstream input{std::string(s.substr(start,i-start))};
+        input.imbue(std::locale::classic());
+        return bool(input>>v) && input.eof() && std::isfinite(v);
+    }
+    bool boundedInt(int& v,int min,int max) {
+        ws(); bool negative=i<s.size()&&s[i]=='-';
+        if(negative) { ++i; if(i==s.size()||!digit(s[i])) return false; }
+        std::uint64_t n;
+        if(!uint(n,negative?std::uint64_t(-std::int64_t(min)):std::uint64_t(max))) return false;
+        const auto signedValue=negative?-std::int64_t(n):std::int64_t(n);
+        if(signedValue<min||signedValue>max) return false;
+        v=static_cast<int>(signedValue); return true;
+    }
     bool value(std::size_t depth) {
         ws(); if(depth>MaxDepth||++values>MaxValues||i==s.size()) return false;
         char c=s[i];
@@ -149,11 +175,52 @@ struct Parser {
 };
 } // namespace json_detail
 
+struct HitJsonFields {
+    double manualMs=0, gain=1;
+    bool locked=false, deleted=false, muted=false;
+    std::string customName;
+    int regionBegin=-1, regionEnd=-1, regionFadeIn=0, regionFadeOut=0, sourceSlot=-1;
+};
+
+namespace json_detail {
+inline bool hitMetadata(Parser& p,HitJsonFields& h) {
+    constexpr int MaxFrames=256*1024*1024/4;
+    if(++p.values>MaxValues||!p.take('{')) return false;
+    if(p.take('}')) return true;
+    std::set<std::string> keys;
+    do {
+        std::string key;
+        if(++p.values>MaxValues||!p.string(key)||!keys.insert(key).second||!p.take(':')) return false;
+        if(key=="manualMs") {
+            if(!p.finiteNumber(h.manualMs)||std::abs(h.manualMs)>30000) return false;
+        } else if(key=="gain") {
+            if(!p.finiteNumber(h.gain)||h.gain<0||h.gain>std::numeric_limits<float>::max()) return false;
+        } else if(key=="locked") { if(!p.boolean(h.locked)) return false; }
+        else if(key=="deleted") { if(!p.boolean(h.deleted)) return false; }
+        else if(key=="muted") { if(!p.boolean(h.muted)) return false; }
+        else if(key=="customName") {
+            if(!p.string(h.customName)||h.customName.size()>160||h.customName.find('\0')!=std::string::npos) return false;
+            std::size_t chars=0;
+            for(unsigned char c:h.customName) if((c&0xc0)!=0x80) ++chars;
+            if(chars>40) return false;
+        } else if(key=="regionBegin") { if(!p.boundedInt(h.regionBegin,-1,MaxFrames)) return false; }
+        else if(key=="regionEnd") { if(!p.boundedInt(h.regionEnd,-1,MaxFrames)) return false; }
+        else if(key=="regionFadeIn") { if(!p.boundedInt(h.regionFadeIn,0,MaxFrames)) return false; }
+        else if(key=="regionFadeOut") { if(!p.boundedInt(h.regionFadeOut,0,MaxFrames)) return false; }
+        else if(key=="sourceSlot") { if(!p.boundedInt(h.sourceSlot,-1,14)) return false; }
+        else if(!p.value(4)) return false;
+    } while(p.take(','));
+    return p.take('}');
+}
+} // namespace json_detail
+
 struct SessionJsonFields {
     bool emptySession=false;
     std::string sourceDisplayName;
     std::uint32_t sourceSampleRate=0;
     std::uint64_t sourceFrameCount=0;
+    std::uint64_t editCounter=0;
+    std::vector<HitJsonFields> hits;
 };
 
 // Output remains unchanged on validation failure. Unknown keys are allowed
@@ -185,6 +252,18 @@ inline bool validateSessionJson(std::string_view json,SessionJsonFields& out) {
         } else if(key=="sourceFrameCount") {
             if(!p.uint(candidate.sourceFrameCount,256ull*1024*1024/4)) return false;
             frames=true;
+        } else if(key=="editCounter") {
+            if(!p.uint(candidate.editCounter,std::numeric_limits<std::uint64_t>::max())) return false;
+        } else if(key=="hits") {
+            if(!p.take('[')) return false;
+            if(!p.take(']')) {
+                do {
+                    HitJsonFields hit;
+                    if(candidate.hits.size()>=100000||!hitMetadata(p,hit)) return false;
+                    candidate.hits.push_back(hit);
+                } while(p.take(','));
+                if(!p.take(']')) return false;
+            }
         } else if(!p.value(2)) return false;
     } while(p.take(','));
     if(!p.take('}')) return false;
@@ -194,6 +273,16 @@ inline bool validateSessionJson(std::string_view json,SessionJsonFields& out) {
     } else {
         if(!name||!rate||!frames||candidate.sourceDisplayName.empty()||
            candidate.sourceSampleRate<8000||!candidate.sourceFrameCount) return false;
+    }
+    if(candidate.emptySession&&!candidate.hits.empty()) return false;
+    for(const auto& h:candidate.hits) {
+        if(h.regionBegin==-1||h.regionEnd==-1) {
+            if(h.regionBegin!=-1||h.regionEnd!=-1||h.regionFadeIn||h.regionFadeOut) return false;
+        } else {
+            if(h.regionEnd<=h.regionBegin||std::uint64_t(h.regionEnd)>candidate.sourceFrameCount) return false;
+            const int length=h.regionEnd-h.regionBegin;
+            if(h.regionFadeIn>length||h.regionFadeOut>length) return false;
+        }
     }
     out=candidate; return true;
 }
