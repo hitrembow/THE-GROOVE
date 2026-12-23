@@ -21,17 +21,25 @@ jobs:
           set -euo pipefail
           for ext in vst3 component; do
             bundle=$(find build -type d -name "The Groove Beta.$ext" -print -quit)
+            if [[ -z "$bundle" ]]; then
+              bundle=$(find build -type d -name "The Groove.$ext" -print -quit)
+            fi
             test -n "$bundle"
-            lipo "$bundle/Contents/MacOS/The Groove Beta" -archs
-            lipo "$bundle/Contents/MacOS/The Groove Beta" -verify_arch x86_64 arm64
+            executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$bundle/Contents/Info.plist")
+            binary="$bundle/Contents/MacOS/$executable"
+            test -f "$binary"
+            echo "Verifying $binary"
+            lipo "$binary" -archs
+            lipo "$binary" -verify_arch x86_64 arm64
+            printf '%s\n' "$bundle" > "verified-$ext.txt"
           done
       - name: Package
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p 'stage/Library/Audio/Plug-Ins/VST3' 'stage/Library/Audio/Plug-Ins/Components' dist
-          vst=$(find build -type d -name 'The Groove Beta.vst3' -print -quit)
-          au=$(find build -type d -name 'The Groove Beta.component' -print -quit)
+          vst=$(cat verified-vst3.txt)
+          au=$(cat verified-component.txt)
           test -n "$vst" && test -n "$au"
           ditto "$vst" 'stage/Library/Audio/Plug-Ins/VST3/The Groove Beta.vst3'
           ditto "$au" 'stage/Library/Audio/Plug-Ins/Components/The Groove Beta.component'
