@@ -3,6 +3,7 @@
 #endif
 #include "RhythmicContext.h"
 #include "EventRegions.h"
+#include "ResidualCleanup.h"
 #include "CreativeEngine.h"
 #include <cassert>
 #include <cmath>
@@ -41,9 +42,18 @@ int main(){
     auto deep=s;deep.removeClap=true;deep.deepRemove[size_t(Instrument::Clap)]=true;deep.protectOthers=false;
     auto removed=renderIsolated(mix,r,h,sr,deep);
     assert(std::abs(removed[0][2400])<.015f);
+    Hit target;target.regionBegin=2000;target.regionEnd=5000;
+    Hit residual;residual.regionBegin=2100;residual.regionEnd=4000;
+    assert(residualEventMatchesTarget(residual,target,n));
+    residual.regionBegin=4800;residual.regionEnd=5800;
+    assert(!residualEventMatchesTarget(residual,target,n));
+    residual.regionBegin=5000;residual.regionEnd=5500;
+    assert(!residualEventMatchesTarget(residual,target,n));
+    residual.regionBegin=-1;residual.regionEnd=-1;
+    assert(!residualEventMatchesTarget(residual,target,n));
     auto precision=s;precision.removeClap=true;assert(err(renderIsolated(mix,r,h,sr,precision),b)<1e-7);
     RhythmPattern p;p.beats=4;p.hits={{.09,.5f,false},{1.31,.8f,false}};auto pattern=fitPatternLength(p,4);assert(pattern.beats==16&&pattern.hits.size()==8&&std::abs(pattern.hits[2].beat-4.09)<1e-9);
     auto stretch=adaptTempo(mix,sr,120,128,{2200});assert(stretch[0].size()==45000&&stretch[1].size()==45000);
     assert(adaptTempo(mix,sr,120,120)==mix);
-    std::cout<<"PASS contextual identities, editable residual, reclassify/solo/mute, overlap graph, Deep vs Precision, transfer length, tempo output\n";
+    std::cout<<"PASS contextual identities, editable residual, reclassify/solo/mute, residual cleanup overlap, Deep vs Precision, transfer length, tempo output\n";
 }
