@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 jobs:
-  native:
+  compile-smoke:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,13 +20,20 @@ jobs:
           set -o pipefail
           python3 -c 'import math; print(12000,12000); print(*(math.sin(2*math.pi*60*i/12000) for i in range(12000)))' | /tmp/tg-bass-native | tee native-smoke.txt
           grep -q '^windows 17 ' native-smoke.txt
-      - name: Require private corpus and equivalence harness
-        run: |
-          test -f research/bass_beta/check_wav_equivalence.py || { echo "::error::Full WAV equivalence harness is not yet committed; certification blocked"; exit 1; }
-          test -d research/bass_beta/private_corpus || { echo "::error::Private 109-WAV corpus and frozen per-window references are not provisioned on this runner"; exit 1; }
-          python3 research/bass_beta/check_wav_equivalence.py --corpus research/bass_beta/private_corpus --native /tmp/tg-bass-native
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: native-smoke
           path: native-smoke.txt
+  full-equivalence:
+    needs: compile-smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native link
+        run: c++ -std=c++17 -O3 research/bass_beta/NativeLink.cpp -o /tmp/tg-bass-native
+      - name: Require private corpus and equivalence harness
+        run: |
+          test -f research/bass_beta/check_wav_equivalence.py || { echo "::error::Full WAV equivalence harness is not yet committed; certification blocked"; exit 1; }
+          test -d research/bass_beta/private_corpus || { echo "::error::Private 109-WAV corpus and frozen per-window references are not provisioned on this runner"; exit 1; }
+          python3 research/bass_beta/check_wav_equivalence.py --corpus research/bass_beta/private_corpus --native /tmp/tg-bass-native
