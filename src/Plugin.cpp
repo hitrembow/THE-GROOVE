@@ -547,8 +547,14 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     juce::ToggleButton hostSync{"HOST SYNC"};
     uint64_t soloHitId=0,nextEventId=0x8000000000000000ULL;
     double lastOutputTempo=128.;
+    mutable double lastHostTempo=0.;
     void rememberEditorPreferences(){proc.savePreferences(wave.viewMode,wave.smartMove?1:wave.snap?0:2,hostSync.getToggleState());}
-    double outputTempo()const{double h=proc.getHostTempo();return hostSync.getToggleState()&&h>0?h:bpm.getValue();}
+    double hostTempo()const{
+        const double current=proc.getHostTempo();
+        if(std::isfinite(current)&&current>=60.&&current<=200.)lastHostTempo=current;
+        return lastHostTempo;
+    }
+    double outputTempo()const{const double host=hostTempo();return hostSync.getToggleState()&&host>0?host:bpm.getValue();}
     bool hasEditable(I inst)const{return groove::supportsInstrument(neural,inst)||std::any_of(hits.begin(),hits.end(),[&](const auto& h){return h.instrument==inst&&groove::eventRegion(h).valid(source.empty()?0:int(source[0].size()));});}
     void pushManual(){manualUndo.push_back(hits);if(manualUndo.size()>48)manualUndo.erase(manualUndo.begin());manualRedo.clear();}
     bool validSelection()const{return wave.selected>=0&&wave.selected<int(hits.size())&&!source.empty()&&groove::eventRegion(hits[size_t(wave.selected)]).valid(int(source[0].size()));}
@@ -979,7 +985,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         auto wasRunning=playback.running;playback=proc.position();wave.playFraction=playback.fraction;wave.playing=playback.running;
         patternView.playFraction=playback.fraction;patternView.playing=playback.running;
         if(playback.running||wasRunning){wave.repaint();patternView.repaint();repaint(outputArea);}
-        double ht=proc.getHostTempo();hostInfo.setText(ht>0?"HOST "+juce::String(ht,1)+"  | OUT "+juce::String(outputTempo(),1):"HOST —  | OUT "+juce::String(outputTempo(),1),juce::dontSendNotification);
+        double ht=hostTempo();hostInfo.setText(ht>0?"HOST "+juce::String(ht,1)+"  | OUT "+juce::String(outputTempo(),1):"HOST —  | OUT "+juce::String(outputTempo(),1),juce::dontSendNotification);
         if(!job&&!source.empty()&&std::abs(outputTempo()-lastOutputTempo)>.05)refresh();
         if(!job)return;
         if(!job->done.load()){
