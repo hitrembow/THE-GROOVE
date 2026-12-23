@@ -85,7 +85,33 @@ static void fourBongoDiagnostics(){
   for(size_t i=0;i<4;++i)check(d[i].eventId==hits[i].eventId&&d[i].instrument==Instrument::Bongo&&d[i].appliedOffset==(dest[i]-hits[i].sample)*1000./sr);
  }
 }
+static void swingChain177(){
+ const double sr=44100.;const int n=100000;
+ NeuralSeparation r;r.valid=true;r.supported[6]=true;
+ r.stems[6]=Audio(2,std::vector<float>(n));
+ std::vector<Hit> hits;
+ // Odd subdivisions, equal requested offsets; adjacent ownership overlaps 177.
+ for(int sample:{5513,16538,27563,38588}){
+  Hit h;h.sourceSlot=6;h.instrument=Instrument::HandDrum;h.instrumentConfidence=1;
+  h.sample=sample;h.regionBegin=sample-221;h.regionEnd=sample+11025-44;hits.push_back(h);
+ }
+ r.hits[6]=hits;
+ Settings s;s.bpm=120;s.gridLock=true;s.independentTiming=true;
+ s.globalTiming.preset=Preset::Straight;s.globalTiming.swing=65;s.globalTiming.strength=100;s.globalTiming.divisions=4;
+ std::vector<SwingEventDiagnostic> d;
+ auto dest=isolatedTargets(hits,r,n,sr,s,&d);
+ check(dest==isolatedTargets(hits,r,n,sr,s)&&d.size()==4);
+ for(size_t i=0;i<hits.size();++i){
+  check(dest[i]>hits[i].sample);
+  check(dest[i]-hits[i].sample==dest[0]-hits[0].sample);
+  if(i)check(hits[i-1].regionEnd+dest[i-1]-hits[i-1].sample-(hits[i].regionBegin+dest[i]-hits[i].sample)==177);
+ }
+ hits.back().locked=true;
+ dest=isolatedTargets(hits,r,n,sr,s,&d);
+ for(size_t i=0;i<hits.size();++i)check(dest[i]==hits[i].sample);
+}
 int main(){
+ swingChain177();
  fourBongoDiagnostics();
  swingOwnership();
  swingCollisions();
