@@ -657,7 +657,7 @@ static Settings stemSettings(const Settings& s,Instrument inst){
 std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSeparation& r,int length,double sr,const Settings& s,std::vector<SwingEventDiagnostic>* diagnostics){
     if(diagnostics)diagnostics->clear();
     std::vector<int> out;out.reserve(hits.size());for(auto& h:hits)out.push_back(h.sample);
-    if(diagnostics)for(const auto& e:hits)diagnostics->push_back({e.eventId,e.instrument,e.acousticSubtype,0,0,"no_source"});
+    if(diagnostics)for(const auto& e:hits){diagnostics->push_back({e.eventId,e.instrument,e.acousticSubtype,0,0,"no_source"});auto reg=eventRegion(e);diagnostics->back().regionBegin=reg.begin;diagnostics->back().regionEnd=reg.end;}
     if(!r.valid||length<=0)return out;
     for(size_t i=0;i<hits.size();++i){
         auto& e=hits[i];if(sourceSlotFor(r,e)<0)continue;
@@ -697,36 +697,60 @@ std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSepara
         }
         out[i]=t;
     }
-    // A moved region must not invade another region's ownership
-    // on the same estimate. Iterate because cancelling a move creates a
-    // new stationary neighbour. No merging, trimming or new audio weights.
+    // Start automatic moves at their original positions. Admit the largest
+    // safe displacement toward each proposed target, with all other current
+    // destinations fixed. Revisit until no further progress is possible.
+    // This preserves the original overlap budget and never trims regions.
+    const auto proposed=out;
+    std::vector<bool> automatic(hits.size(),false);
+    for(size_t i=0;i<hits.size();++i){
+        const auto& e=hits[i];auto local=stemSettings(s,e.instrument);
+        automatic[i]=!e.deleted&&!e.duplicate&&!e.manualPosition&&!local.manualEdit&&!local.freeMode&&proposed[i]!=e.sample;
+        if(automatic[i])out[i]=e.sample;
+    }
     bool changed=true;
     while(changed){
         changed=false;
         for(size_t i=0;i<hits.size();++i){
-            const auto& e=hits[i];auto local=stemSettings(s,e.instrument);
-            if(out[i]==e.sample||e.manualPosition||local.manualEdit||local.freeMode||e.duplicate)continue;
-            int slot=sourceSlotFor(r,e);auto reg=eventRegion(e);
+            if(!automatic[i]||out[i]==proposed[i])continue;
+            const auto& e=hits[i];int slot=sourceSlotFor(r,e);auto reg=eventRegion(e);
             if(slot<0||!reg.valid(length))continue;
-            int delta=out[i]-e.sample;
+            int current=out[i]-e.sample,wanted=proposed[i]-e.sample;
+            int lo=std::min(current,wanted),hi=std::max(current,wanted);
+            bool feasible=true;
             for(size_t j=0;j<hits.size();++j){
                 const auto& q=hits[j];if(i==j||q.deleted||q.duplicate||sourceSlotFor(r,q)!=slot)continue;
                 auto other=eventRegion(q);if(!other.valid(length))continue;
                 int before=std::max(0,std::min(reg.end,other.end)-std::max(reg.begin,other.begin));
-                int otherDelta=out[j]-q.sample;
-                int after=std::max(0,std::min(reg.end+delta,other.end+otherDelta)-std::max(reg.begin+delta,other.begin+otherDelta));
-                bool crossed=(e.sample<q.sample&&out[i]>=out[j])||(e.sample>q.sample&&out[i]<=out[j]);
-                if(after>before||crossed){
-                    out[i]=e.sample;changed=true;
-                    if(diagnostics)(*diagnostics)[i].blockedReason="collision";
-                    auto otherLocal=stemSettings(s,q.instrument);
-                    if(!q.manualPosition&&!otherLocal.manualEdit&&!otherLocal.freeMode&&out[j]!=q.sample){out[j]=q.sample;if(diagnostics)(*diagnostics)[j].blockedReason="collision";}
-                    break;
+                int od=out[j]-q.sample;
+                int after=std::max(0,std::min(reg.end+wanted,other.end+od)-std::max(reg.begin+wanted,other.begin+od));
+                int oldLo=lo,oldHi=hi;
+                // Overlap exceeds the budget only inside this open interval.
+                // Stay on the current side rather than jumping across a peer.
+                if(before<std::min(reg.end-reg.begin,other.end-other.begin)){
+                    int left=other.begin+od+before-reg.end;
+                    int right=other.end+od-before-reg.begin;
+                    if(current<=left)hi=std::min(hi,left);
+                    else if(current>=right)lo=std::max(lo,right);
+                    else feasible=false;
+                }
+                if(e.sample<q.sample)hi=std::min(hi,out[j]-e.sample-1);
+                else if(e.sample>q.sample)lo=std::max(lo,out[j]-e.sample+1);
+                if(diagnostics&&(lo!=oldLo||hi!=oldHi||!feasible)){
+                    auto& d=(*diagnostics)[i];d.collisionPeerOnset=q.sample;d.collisionPeerSlot=slot;
+                    d.overlapBeforeSamples=before;d.overlapAfterSamples=after;
                 }
             }
+            if(!feasible||lo>hi||current<lo||current>hi)continue;
+            int next=std::clamp(wanted,lo,hi);
+            if(next!=current){out[i]=e.sample+next;changed=true;}
         }
     }
-    if(diagnostics&&sr>0)for(size_t i=0;i<hits.size();++i)(*diagnostics)[i].appliedOffset=(out[i]-hits[i].sample)*1000./sr;
+    if(diagnostics&&sr>0)for(size_t i=0;i<hits.size();++i){
+        auto& d=(*diagnostics)[i];d.appliedOffset=(out[i]-hits[i].sample)*1000./sr;d.safeOffsetMs=d.appliedOffset;
+        if(automatic[i]&&out[i]!=proposed[i])d.blockedReason=out[i]==hits[i].sample?"collision":"collision_clamped";
+        else {d.collisionPeerOnset=-1;d.collisionPeerSlot=-1;d.overlapBeforeSamples=0;d.overlapAfterSamples=0;}
+    }
     return out;
 }
 static float groupGain(const Settings& s,Instrument inst){
