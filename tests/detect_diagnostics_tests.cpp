@@ -24,6 +24,29 @@ int main(){
   check(d.minSeparationConflicts==d.rejectedMinSeparation+d.replacedPreviousHit);
   if(kind==0)check(on.empty());
   if(kind==1)check(!on.empty());
+  DetectDiagnostics policy;
+  auto isolated=detect(a,sr,profile,55,micro,&policy,DetectionContext::IsolatedOneShot);
+  check(isolated.size()+policy.suppressedOneShotReattacks==on.size());
+  if(!on.empty())check(!isolated.empty()&&isolated.front().sample==on.front().sample);
+  for(size_t k=1;k<isolated.size();++k){
+   double gap=(isolated[k].sample-isolated[k-1].sample)*1000./sr;
+   check(gap<30.||gap>89.);
+  }
+  Audio longAudio=a;for(auto& ch:longAudio)ch.resize(size_t(sr*2.1));
+  auto longDefault=detect(longAudio,sr,profile,55,micro);
+  auto longPolicy=detect(longAudio,sr,profile,55,micro,&policy,DetectionContext::IsolatedOneShot);
+  check(policy.suppressedOneShotReattacks==0&&longDefault.size()==longPolicy.size());
+  for(size_t k=0;k<longDefault.size();++k)check(longDefault[k].sample==longPolicy[k].sample&&longDefault[k].confidence==longPolicy[k].confidence);
+  if(!on.empty()){
+   int onset=on.front().sample,stop=onset+int(sr*.03);
+   RecognitionDiagnostics rd;
+   auto full=recogniseAt(a,sr,onset,int(a[0].size()));
+   auto contextual=recogniseAt(a,sr,onset,stop,&rd,RecognitionWindow::IsolatedOneShot);
+   check(full==contextual);
+   auto longPlain=recogniseAt(longAudio,sr,onset,stop);
+   auto longContext=recogniseAt(longAudio,sr,onset,stop,&rd,RecognitionWindow::IsolatedOneShot);
+   check(longPlain==longContext);
+  }
   for(size_t k=0;k<on.size();++k){
    int onset=on[k].sample,end=k+1<on.size()?on[k+1].sample:int(a[0].size());
    for(int stop:{end,int(a[0].size())}){
