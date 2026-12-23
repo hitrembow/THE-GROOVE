@@ -708,6 +708,55 @@ std::vector<int> isolatedTargets(const std::vector<Hit>& hits,const NeuralSepara
         automatic[i]=!e.deleted&&!e.duplicate&&!e.manualPosition&&!local.manualEdit&&!local.freeMode&&proposed[i]!=e.sample;
         if(automatic[i])out[i]=e.sample;
     }
+    // Joint candidate: relative displacement constraints preserve the original
+    // side of each overlap interval. Tighten only toward the source position.
+    // Unlike the incremental pass, equal compatible offsets can move together.
+    auto joint=proposed;
+    struct RelativeLimit {size_t a,b;int maximum;};
+    std::vector<RelativeLimit> limits;
+    for(size_t i=0;i<hits.size();++i){
+        const auto& e=hits[i];int slot=sourceSlotFor(r,e);auto reg=eventRegion(e);
+        if(e.deleted||e.duplicate||slot<0||!reg.valid(length))continue;
+        for(size_t j=i+1;j<hits.size();++j){
+            const auto& q=hits[j];if(q.deleted||q.duplicate||sourceSlotFor(r,q)!=slot||(!automatic[i]&&!automatic[j]))continue;
+            auto other=eventRegion(q);if(!other.valid(length))continue;
+            int before=std::max(0,std::min(reg.end,other.end)-std::max(reg.begin,other.begin));
+            if(before<std::min(reg.end-reg.begin,other.end-other.begin)){
+                int left=other.begin+before-reg.end;
+                int right=other.end-before-reg.begin;
+                if(left>=0)limits.push_back({i,j,left});
+                else if(right<=0)limits.push_back({j,i,-right});
+            }
+            if(e.sample<q.sample)limits.push_back({i,j,q.sample-e.sample-1});
+            else if(q.sample<e.sample)limits.push_back({j,i,e.sample-q.sample-1});
+        }
+    }
+    bool jointValid=true,jointChanged=true;
+    while(jointChanged&&jointValid){
+        jointChanged=false;
+        for(const auto& lim:limits){
+            int a=joint[lim.a]-hits[lim.a].sample,b=joint[lim.b]-hits[lim.b].sample;
+            int excess=a-b-lim.maximum;if(excess<=0)continue;
+            int reduce=automatic[lim.a]?std::min(excess,std::max(0,a)):0;
+            joint[lim.a]-=reduce;excess-=reduce;
+            int increase=automatic[lim.b]?std::min(excess,std::max(0,-b)):0;
+            joint[lim.b]+=increase;excess-=increase;
+            if(excess>0){jointValid=false;break;}
+            jointChanged=true;
+            if(diagnostics){
+                auto record=[&](size_t i,size_t j){
+                    auto reg=eventRegion(hits[i]),other=eventRegion(hits[j]);
+                    int wanted=proposed[i]-hits[i].sample,od=joint[j]-hits[j].sample;
+                    auto& d=(*diagnostics)[i];d.collisionPeerOnset=hits[j].sample;d.collisionPeerSlot=sourceSlotFor(r,hits[j]);
+                    d.overlapBeforeSamples=std::max(0,std::min(reg.end,other.end)-std::max(reg.begin,other.begin));
+                    d.overlapAfterSamples=std::max(0,std::min(reg.end+wanted,other.end+od)-std::max(reg.begin+wanted,other.begin+od));
+                };
+                if(reduce)record(lim.a,lim.b);
+                if(increase)record(lim.b,lim.a);
+            }
+        }
+    }
+    if(jointValid)out=std::move(joint);
     bool changed=true;
     while(changed){
         changed=false;
