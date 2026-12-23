@@ -74,7 +74,19 @@ struct Settings {
 };
 std::optional<double> tempoHintFromFilename(const std::string&,double durationSeconds);
 void classifyInstruments(const Audio&,double sr,std::vector<Hit>&,bool allowKick=true);
-std::vector<Hit> detect(const Audio&, double sr, Profile = Profile::Auto, double sensitivity = 55, bool micro=false);
+struct DetectDiagnostics {
+    uint64_t framesAnalyzed=0;
+    uint64_t rejectedGlobalThreshold=0;
+    uint64_t rejectedNonPeak=0;
+    uint64_t rejectedLocalThreshold=0;
+    uint64_t rejectedEmptyContext=0;
+    uint64_t minSeparationConflicts=0;
+    uint64_t rejectedMinSeparation=0;
+    uint64_t replacedPreviousHit=0;
+    uint64_t acceptedNearReattack=0;
+    uint64_t finalHits=0;
+};
+std::vector<Hit> detect(const Audio&, double sr, Profile = Profile::Auto, double sensitivity = 55, bool micro=false, DetectDiagnostics* diagnostics=nullptr);
 GrooveMap extractGroove(const Audio&,double sr,double bpm);
 GrooveMap genreGroove(Preset);
 bool structuralHit(const Hit&,double sr,double bpm);
