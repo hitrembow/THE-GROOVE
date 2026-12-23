@@ -9,6 +9,7 @@
 #include "RhythmicContext.h"
 #include "CreativeEngine.h"
 #include "StatePersistenceBridge.h"
+#include "EditorSessionSync.h"
 #include <atomic>
 #include <thread>
 #include <algorithm>
@@ -519,6 +520,9 @@ public:
 };
 class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer {
     Processor& proc;
+    tgstate::EditorSessionSync sessionSync;
+    tgstate::EditorSessionSync::Token hydratedRevision;
+    std::uint64_t editCounter=0;
     juce::AudioFormatManager formats;
     juce::LookAndFeel_V4 style;
     juce::TextButton load{"LOAD LOOP"},play{"PREVIEW"},stop{"STOP"},reset{"RESET"},save{"EXPORT WAV"},original{"ORIGINAL"},loadRef{"DROP REFERENCE"},clear{"CLEAR LOOP"},restoreAll{"RESTORE ALL"};
@@ -582,7 +586,115 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     std::shared_ptr<AnalysisJob> job;
     std::thread worker;
     bool busy()const{return bool(job);}
+    bool hydrateSession(){
+        const auto capture=sessionSync.captureForHydration();
+        if(!capture.state)return false;
+        const auto& state=*capture.state;
+        tgstate::SessionJsonFields fields;
+        groove::Audio restoredSource;
+        groove::NeuralSeparation restoredNeural;
+        std::vector<groove::Hit> originalHits,isolated;
+        double rate=48000;
+        std::uint64_t restoredNextId=0x8000000000000000ULL;
+        if(!state.legacyOnly){
+            if(!tgstate::validateSessionJson(state.sessionJson,fields)||
+               !tgstate::validateHitMarkerOrigins(fields,state.markers))return false;
+            if(!fields.emptySession){
+                auto stream=std::make_unique<juce::MemoryInputStream>(state.wave.data(),state.wave.size(),false);
+                std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(std::move(stream)));
+                if(!reader||reader->lengthInSamples!=static_cast<juce::int64>(fields.sourceFrameCount)||
+                   reader->sampleRate!=fields.sourceSampleRate||reader->numChannels==0||reader->numChannels>8)return false;
+                const int n=int(reader->lengthInSamples),ch=int(reader->numChannels);
+                juce::AudioBuffer<float> buffer(ch,n);
+                if(!reader->read(&buffer,0,n,0,true,true))return false;
+                restoredSource.resize(size_t(ch));
+                for(int c=0;c<ch;++c){
+                    auto* samples=buffer.getReadPointer(c);
+                    restoredSource[size_t(c)].assign(samples,samples+n);
+                    for(float v:restoredSource[size_t(c)])if(!std::isfinite(v))return false;
+                }
+                rate=reader->sampleRate;
+                for(const auto& st:state.stems){
+                    if(!tgstate::validStemSlot(st.id)||st.frames!=fields.sourceFrameCount||
+                       st.channels!=reader->numChannels||st.planar.size()!=st.frames*st.channels)return false;
+                    const size_t k=size_t(st.id);
+                    const bool grouped=(st.flags&tgstate::StemFlags::Grouped)!=0;
+                    if(st.instrument!=tgstate::modelSlotMapping(k,grouped).instrument)return false;
+                    restoredNeural.grouped|=grouped;
+                    restoredNeural.adaptive|=(st.flags&tgstate::StemFlags::Adaptive)!=0;
+                    restoredNeural.supported[k]=(st.flags&tgstate::StemFlags::Supported)!=0;
+                    auto& audio=restoredNeural.stems[k];
+                    audio.resize(st.channels);
+                    for(size_t c=0;c<audio.size();++c)
+                        audio[c].assign(st.planar.begin()+c*st.frames,st.planar.begin()+(c+1)*st.frames);
+                }
+                restoredNeural.valid=!state.stems.empty();
+                std::map<std::uint64_t,const tgstate::HitJsonFields*> metadata;
+                for(const auto& h:fields.hits)if(h.id)metadata.emplace(*h.id,&h);
+                for(const auto& m:state.markers){
+                    if(m.frame>=fields.sourceFrameCount)return false;
+                    groove::Hit h;
+                    h.eventId=m.id;h.sample=int(m.frame);h.instrument=I(tgstate::instrumentId(m.instrument));
+                    h.confidence=m.confidence;h.instrumentConfidence=m.confidence;
+                    using namespace tgstate::MarkerFlags;
+                    h.locked=(m.flags&Locked)!=0;h.instrumentManual=(m.flags&InstrumentManual)!=0;
+                    h.gridProtected=(m.flags&GridProtected)!=0;h.manualUnlock=(m.flags&ManualUnlock)!=0;
+                    h.deleted=(m.flags&Deleted)!=0;h.duplicate=(m.flags&Duplicate)!=0;
+                    h.intrinsicGridLock=(m.flags&IntrinsicGridLock)!=0;h.muted=(m.flags&Muted)!=0;
+                    h.manualPosition=(m.flags&ManualPosition)!=0;
+                    auto it=metadata.find(m.id);
+                    if(it!=metadata.end()){
+                        const auto& v=*it->second;
+                        h.manualMs=v.manualMs;h.locked|=v.locked;h.deleted|=v.deleted;h.muted|=v.muted;
+                        h.gain=float(v.gain);h.customName=v.customName;h.regionBegin=v.regionBegin;
+                        h.regionEnd=v.regionEnd;h.regionFadeIn=v.regionFadeIn;h.regionFadeOut=v.regionFadeOut;h.sourceSlot=v.sourceSlot;
+                    }
+                    if(m.id>=restoredNextId&&m.id<std::numeric_limits<std::uint64_t>::max())restoredNextId=m.id+1;
+                    if(m.flags&IsolatedOrigin){
+                        isolated.push_back(h);
+                        if(h.sourceSlot>=0&&h.sourceSlot<15)restoredNeural.hits[size_t(h.sourceSlot)].push_back(h);
+                    }else originalHits.push_back(h);
+                }
+                // Rebuild from the persisted per-slot events, never redetect or overwrite manual edits.
+                auto rebuilt=groove::isolatedHits(restoredNeural);
+                std::set<std::uint64_t> seen;
+                for(const auto& h:rebuilt)seen.insert(h.eventId);
+                for(const auto& h:isolated)if(seen.insert(h.eventId).second)rebuilt.push_back(h);
+                isolated=std::move(rebuilt);
+                std::stable_sort(isolated.begin(),isolated.end(),[](const auto& a,const auto& b){return a.sample<b.sample;});
+            }
+        }
+        if(!sessionSync.isCurrent(capture.revision))return false;
+        if(job)job->cancel=true;
+        if(worker.joinable())worker.join();
+        job.reset();
+        if(!sessionSync.isCurrent(capture.revision))return false;
+        proc.stop();
+        tabs={};source.clear();rendered.clear();hits.clear();alternateHits.clear();dest.clear();
+        neural={};drumAnalysis={};rhythm={};manualBase={};shots.clear();undoHistory.clear();redoHistory.clear();
+        manualUndo.clear();manualRedo.clear();patternActive=false;manualPattern=false;isolationActive=false;
+        patternView.pattern=nullptr;wave.selected=-1;soloHitId=0;monitorSolo=I::All;monitorMuted.fill(false);
+        sourcePreview=false;original.setToggleState(false,juce::dontSendNotification);
+        smart.setToggleState(false,juce::dontSendNotification);
+        activeTab=int(std::min(fields.activeTab.value_or(0),2u));
+        source=std::move(restoredSource);neural=std::move(restoredNeural);sr=rate;wave.sr=sr;
+        isolationActive=fields.isolationActive.value_or(false)&&neural.valid&&activeTab!=2;
+        hits=isolationActive?std::move(isolated):std::move(originalHits);
+        alternateHits=isolationActive?std::move(originalHits):std::move(isolated);
+        smart.setToggleState(isolationActive,juce::dontSendNotification);
+        editCounter=fields.editCounter;nextEventId=restoredNextId;
+        stem=source.empty()?"Loop":juce::String::fromUTF8(fields.sourceDisplayName.c_str());
+        fileName.setText(source.empty()?juce::String("No sample loaded"):stem,juce::dontSendNotification);
+        sourceMayHaveKick=groove::supportsInstrument(neural,I::Kick);
+        for(auto* c:{static_cast<juce::Component*>(&mode),static_cast<juce::Component*>(&profile),static_cast<juce::Component*>(&applyTo),static_cast<juce::Component*>(&bpm),static_cast<juce::Component*>(&sense),static_cast<juce::Component*>(&reset),static_cast<juce::Component*>(&restoreAll),static_cast<juce::Component*>(&loadRef)})c->setEnabled(true);
+        hydratedRevision=capture.revision;
+        setTab(activeTab);
+        return true;
+    }
     void timerCallback()override{
+        if(!sessionSync.isCurrent(hydratedRevision)){
+            if(!hydrateSession())return;
+        }
         auto wasRunning=playback.running;playback=proc.position();wave.playFraction=playback.fraction;wave.playing=playback.running;
         patternView.playFraction=playback.fraction;patternView.playing=playback.running;
         if(playback.running||wasRunning){wave.repaint();patternView.repaint();repaint(outputArea);}
@@ -1025,7 +1137,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         if(writeWave(f))return f;info.setText("Export failed",juce::dontSendNotification);return {};
     }
 public:
-    explicit Editor(Processor& p):AudioProcessorEditor(p),proc(p){
+    explicit Editor(Processor& p):AudioProcessorEditor(p),proc(p),sessionSync(p.sessionPersistence()){
         formats.registerBasicFormats();
         style.setColour(juce::Slider::rotarySliderFillColourId,lime);
         style.setColour(juce::Slider::rotarySliderOutlineColourId,juce::Colour(0xff3d4644));
@@ -1184,9 +1296,9 @@ public:
         };
         drag.produce=[this]{return tempWave();};
         info.setText("Load a loop to begin",juce::dontSendNotification);refInfo.setText("Drop a reference loop",juce::dontSendNotification);
-        setSize(1330,930);setResizable(true,true);setResizeLimits(1050,800,1600,1200);resetTimingState();setTab(0);updateSettings();startTimer(40);
+        setSize(1330,930);setResizable(true,true);setResizeLimits(1050,800,1600,1200);resetTimingState();setTab(0);hydrateSession();updateSettings();startTimer(40);
     }
-    ~Editor()override{stopTimer();if(job)job->cancel=true;if(worker.joinable())worker.join();proc.stop();setLookAndFeel(nullptr);}
+    ~Editor()override{stopTimer();try{sessionSync.beginClose();}catch(...){/* cancellation and join remain mandatory */}if(job)job->cancel=true;if(worker.joinable())worker.join();proc.stop();setLookAndFeel(nullptr);}
     bool isInterestedInFileDrag(const juce::StringArray& files) override{return !files.isEmpty();}
     void filesDropped(const juce::StringArray& files,int x,int y)override{
         if(files.isEmpty()||busy())return;
