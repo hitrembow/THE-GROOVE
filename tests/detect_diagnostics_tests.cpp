@@ -138,6 +138,20 @@ static void groupedClapRegionsKeepFastAttacks(){
   check(grouped.hits[4][i].regionEnd==expected[i].regionEnd);
  }
 }
+static void residualCandidatesStayUnclassified(){
+ const double sr=44100.;const int n=44100;
+ Audio source(2,std::vector<float>(n));
+ for(int onset:{4000,16000,28000})
+  for(auto& channel:source)for(int j=0;j<800;++j)
+   channel[size_t(onset+j)]=float(.5*std::exp(-j/120.)*std::cos(j*.2));
+ NeuralSeparation input;input.valid=true;
+ auto grouped=groupVisibleStems(source,sr,120,std::move(input));
+ check(grouped.grouped&&grouped.supported[residualSlot]);
+ check(grouped.stems[residualSlot]==source);
+ check(!grouped.hits[residualSlot].empty());
+ for(const auto& hit:grouped.hits[residualSlot])
+  check(hit.instrument==Instrument::Unknown&&hit.instrumentConfidence==0);
+}
 static void swingChain177(){
  const double sr=44100.;const int n=100000;
  NeuralSeparation r;r.valid=true;r.supported[6]=true;
@@ -164,6 +178,7 @@ static void swingChain177(){
  for(size_t i=0;i<hits.size();++i)check(dest[i]==hits[i].sample);
 }
 int main(){
+ residualCandidatesStayUnclassified();
  groupedHandDrumRegionsKeepFastAttacks();
  groupedClapRegionsKeepFastAttacks();
  swingChain177();

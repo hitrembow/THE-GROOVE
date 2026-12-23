@@ -23,3 +23,14 @@ development installer. Does not alter system security; Apple Developer ID
 notarization requires real certificates.
 
 0.9.13 adds the producer-confirmed Conga / Bongo only fallback. See KNOWN_HAND_0103.md; the automatic 0.9.12 path is unchanged.
+
+Bass/Sub overlays identify time regions, not isolated audio. Bass mute is
+unavailable until a reliable isolated stem exists; the saved toggle is retained
+without affecting playback or exports.
+
+For private real-audio diagnostics, build `groove_cli` and run
+`build/groove_cli --instrument-diagnostics "/path/to/loop.wav" 127 > diagnostics.csv`.
+The CSV reports raw and grouped-isolated hits and Bass/Sub regions. Residual-slot
+hits are intentionally unclassified; scores and regions are estimates, not ground
+truth. The command accepts mono/stereo PCM16/24/32 or float32 WAVs up to 60 s;
+the separation path requires 32–64 kHz. It does not upload the input.

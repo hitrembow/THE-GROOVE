@@ -53,14 +53,6 @@ int main(){
     assert(safePitchFallScore(55.0,0.0)==0.0);
     assert(safePitchFallScore(std::numeric_limits<double>::infinity(),55.0)==0.0);
     assert(std::isfinite(safePitchFallScore(55.0,110.0)));
-    Audio bassMuteAudio(2,std::vector<float>(1000,1.f));
-    const auto bassMuteOriginal=bassMuteAudio;
-    muteBassSubRegions(bassMuteAudio,{{100,900,false}},1000,1000.);
-    assert(bassMuteAudio[0][99]==1.f&&bassMuteAudio[0][100]==1.f);
-    assert(bassMuteAudio[0][105]>.49f&&bassMuteAudio[0][105]<.51f);
-    assert(bassMuteAudio[0][500]==0.f&&bassMuteAudio[1][500]==0.f);
-    assert(bassMuteAudio[0][895]>.49f&&bassMuteAudio[0][895]<.51f);
-    assert(bassMuteAudio[0][900]==1.f&&bassMuteOriginal[0][500]==1.f);
     float gr=-1;assert(glueOutput(silence,44100,100,gr)==silence&&gr==0);
     std::cout<<"PASS: deterministic patterns, locked event, exact length, silence render and compression bypass\n";
     std::cout<<"PASS: timing coordinates, coincident class independence, unsupported stem, silence null (no synthetic instrument tests)\n";

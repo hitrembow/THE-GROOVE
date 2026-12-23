@@ -4,6 +4,8 @@
 // The plugin's Generate class selector is limited to Conga / Bongo and Shaker / Tambourine.
 #include "GrooveEngine.h"
 #include "OffgridEngine.h"
+#include "DrumEngine.h"
+#include "BassSubDetector.h"
 #include <iostream>
 #include <cstdint>
 #include <cstring>
@@ -47,6 +49,56 @@ static bool readSwingWav(const char* path,groove::Audio& a,double& sr){
  }
  return true;
 }
+static int instrumentCsv(int argc,char** argv){
+ using namespace groove;
+ if(argc!=4){std::cerr<<"Usage: groove_cli --instrument-diagnostics input.wav BPM\n";return 2;}
+ char* end=nullptr;double bpm=std::strtod(argv[3],&end);
+ if(end==argv[3]||*end||!std::isfinite(bpm)||bpm<60||bpm>200){
+  std::cerr<<"BPM must be between 60 and 200\n";return 2;
+ }
+ Audio a;double sr=0;
+ if(!readSwingWav(argv[2],a,sr)){
+  std::cerr<<"Unsupported or invalid WAV (mono/stereo PCM16/24/32 or float32, max 60 seconds)\n";return 3;
+ }
+ const auto evidence=analyseKickPresence099(a,sr);
+ const bool allow=evidence.valid&&evidence.allow;
+ auto hits=detect(a,sr,Profile::Auto,55);
+ classifyInstruments(a,sr,hits,allow);
+ auto drums=analyseGridDrums(a,sr,bpm,allow);
+ applyGridLabels(hits,drums,sr);
+ auto separated=separateAdaptive0102(a,sr,{},allow,55,12);
+ if(!separated.valid){std::cerr<<"Separation unavailable at this sample rate or failed\n";return 4;}
+ for(int k:{9,4}){
+  const auto inst=modelClasses[size_t(k)];
+  const int count=k==9?drums.removableKicks:drums.removableClaps;
+  if(separated.supported[size_t(k)]||count<2)continue;
+  separated.stems[size_t(k)]=k==9?drums.kick:drums.clap;
+  for(const auto& event:drums.events)if(event.instrument==inst){
+   Hit h;h.sample=event.sample;h.instrument=inst;h.confidence=event.confidence;
+   h.instrumentConfidence=event.confidence;separated.hits[size_t(k)].push_back(h);
+  }
+  separated.supported[size_t(k)]=!separated.hits[size_t(k)].empty();
+ }
+ separated=groupVisibleStems(a,sr,bpm,std::move(separated));
+ const auto isolated=isolatedHits(separated);
+ std::cout.imbue(std::locale::classic());std::cout<<std::setprecision(9);
+ std::cout<<"stage,sample,time_ms,slot,instrument,confidence,conga_score,bongo_score,kick_score,region_begin,region_end\n";
+ auto write=[&](const char* stage,const Hit& h,int slot){
+  std::cout<<stage<<','<<h.sample<<','<<h.sample*1000./sr<<','<<slot<<','
+           <<instrumentName(h.instrument)<<','<<h.instrumentConfidence<<','
+           <<h.classPresence[6]<<','<<h.classPresence[7]<<','<<h.classPresence[9]<<','
+           <<h.regionBegin<<','<<h.regionEnd<<'\n';
+ };
+ for(const auto& h:hits)write("raw",h,-1);
+ for(const auto& h:isolated)write("isolated",h,sourceSlotFor(separated,h));
+ for(bool experimental:{false,true})for(const auto& region:detectBassSubRegions(a,sr,experimental)){
+  Hit h;h.sample=region.begin;h.regionBegin=region.begin;h.regionEnd=region.end;
+  write(experimental?"bass_beta":"bass_stable",h,-1);
+ }
+ std::cerr<<"sample_rate="<<sr<<" allow_kick="<<allow<<" raw="<<hits.size()
+          <<" isolated="<<isolated.size()<<" residual_slot="<<residualSlot<<'\n';
+ return std::cout?0:5;
+}
 static int swingCsv(int argc,char** argv){
  using namespace groove;
  if(argc!=6){std::cerr<<"Usage: groove_cli --swing-diagnostics input.wav BPM preset(0-8) swing(50-75)\n";return 2;}
@@ -71,6 +123,7 @@ static int swingCsv(int argc,char** argv){
 }
 int main(int argc,char**argv){
  using namespace groove;
+ if(argc>1&&std::strcmp(argv[1],"--instrument-diagnostics")==0)return instrumentCsv(argc,argv);
  if(argc>1&&std::strcmp(argv[1],"--swing-diagnostics")==0)return swingCsv(argc,argv);
  bool diagnostics=false;
  for(int i=1;i<argc;++i)if(std::strcmp(argv[i],"--diagnostics")==0)diagnostics=true;

@@ -553,7 +553,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     juce::Slider bpm,swing,intensity,human,sense,refBpm,zoomControl,panControl;
     juce::TextButton fit{"FIT"};
     juce::TextButton grooveTab{"GROOVE"},reTab{"RE-GROOVE"},generateTab{"GENERATE"},buildPattern{"GENERATE PATTERN"},undoPattern{"UNDO"},redoPattern{"REDO"},muteBtn{"MUTE"};
-    juce::ToggleButton bassSubMute{"MUTE BASS/SUB"};
+    juce::ToggleButton bassSubMute{"BASS MUTE N/A"};
     DragButton extractBtn;juce::TextButton deepBtn{"DEEP REMOVE"},precisionBtn{"PRECISION"},cleanOthersBtn{"CLEAN OTHERS"},fullMix{"FULL MIX"},showSelectedBtn{"SHOW SELECTED"},snapBtn{"SNAP"},freeBtn{"FREE"},duplicateBtn{"DUPLICATE HIT"},deleteBtn{"DELETE HIT"},resetHitBtn{"RESET HIT"},transferBtn{"TRANSFER PATTERN"};
     juce::Slider hitGain;juce::Label selectedInfo,monitorInfo,hostInfo,hitName;
     juce::ComboBox viewChoice,reclassChoice;
@@ -570,17 +570,6 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
     }
     double outputTempo()const{const double host=hostTempo();return hostSync.getToggleState()&&host>0?host:bpm.getValue();}
     bool hasEditable(I inst)const{return groove::supportsInstrument(neural,inst)||std::any_of(hits.begin(),hits.end(),[&](const auto& h){return h.instrument==inst&&groove::eventRegion(h).valid(source.empty()?0:int(source[0].size()));});}
-    void applyBassSubMute(groove::Audio& audio)const{
-        if(!bassSubMute.getToggleState()||source.empty()||audio.empty())return;
-        std::vector<groove::BassSubRegion> regions;
-        regions.reserve(bassSubMarkers.size());
-        for(const auto& marker:bassSubMarkers){
-            if(marker.regionBegin>=0&&marker.regionEnd>marker.regionBegin)
-                regions.push_back({marker.regionBegin,marker.regionEnd,
-                    marker.customName=="TG-BASS-SUB-004-EXP"});
-        }
-        groove::muteBassSubRegions(audio,regions,source.front().size(),sr);
-    }
     void pushManual(){manualUndo.push_back(hits);if(manualUndo.size()>48)manualUndo.erase(manualUndo.begin());manualRedo.clear();}
     bool validSelection()const{return wave.selected>=0&&wave.selected<int(hits.size())&&!source.empty()&&groove::eventRegion(hits[size_t(wave.selected)]).valid(int(source[0].size()));}
     int activeTab=0;bool snapEdit=true;I monitorSolo=I::All;
@@ -1657,7 +1646,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
         grid.setEnabled(activeTab==1||(!settings.freeMode&&!settings.referenceMode&&!genre));
         refBpm.setEnabled(!referenceAudio.empty()&&!busy());
         kick.setEnabled(true);removeKick.setEnabled(isolationActive?groove::supportsInstrument(neural,I::Kick):drumAnalysis.removableKicks>0);removeClap.setEnabled(isolationActive?groove::supportsInstrument(neural,I::Clap):drumAnalysis.removableClaps>0);clear.setEnabled(!source.empty());save.setEnabled(!rendered.empty());drag.setEnabled(!rendered.empty());
-        smart.setEnabled(neural.valid&&!busy());buildPattern.setEnabled(!source.empty()&&!busy());transferBtn.setEnabled(!source.empty()&&referenceNeural.valid&&!referenceAudio.empty()&&!busy());bassSubMute.setEnabled(!busy()&&!bassSubMarkers.empty());mixerGain.setEnabled(neural.valid&&!busy()&&settings.applyTo!=I::All);muteBtn.setEnabled(mixerGain.isEnabled());extractBtn.setEnabled(mixerGain.isEnabled());cleanOthersBtn.setEnabled(!busy()&&canCleanOthers());patternView.setEnabled(!busy()&&patternActive);
+        smart.setEnabled(neural.valid&&!busy());buildPattern.setEnabled(!source.empty()&&!busy());transferBtn.setEnabled(!source.empty()&&referenceNeural.valid&&!referenceAudio.empty()&&!busy());bassSubMute.setEnabled(false);mixerGain.setEnabled(neural.valid&&!busy()&&settings.applyTo!=I::All);muteBtn.setEnabled(mixerGain.isEnabled());extractBtn.setEnabled(mixerGain.isEnabled());cleanOthersBtn.setEnabled(!busy()&&canCleanOthers());patternView.setEnabled(!busy()&&patternActive);
         load.setEnabled(!busy());play.setEnabled(!busy()&&(!rendered.empty()||(activeTab==2&&!source.empty())));original.setEnabled(!busy()&&!source.empty());wave.setEnabled(!busy());
         if(busy()){
             for(auto* c:{static_cast<juce::Component*>(&mode),static_cast<juce::Component*>(&profile),static_cast<juce::Component*>(&bassSubMute),static_cast<juce::Component*>(&applyTo),static_cast<juce::Component*>(&bpm),static_cast<juce::Component*>(&sense),static_cast<juce::Component*>(&reset),static_cast<juce::Component*>(&restoreAll),static_cast<juce::Component*>(&loadRef),static_cast<juce::Component*>(&refBpm),static_cast<juce::Component*>(&clear),static_cast<juce::Component*>(&removeKick),static_cast<juce::Component*>(&removeClap),static_cast<juce::Component*>(&kick),static_cast<juce::Component*>(&swing),static_cast<juce::Component*>(&intensity),static_cast<juce::Component*>(&human),static_cast<juce::Component*>(&preset),static_cast<juce::Component*>(&grid),static_cast<juce::Component*>(&save),static_cast<juce::Component*>(&drag)})c->setEnabled(false);
@@ -1736,19 +1725,17 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
             }
             if(activeTab!=2&&!rendered.empty())rendered=groove::adaptTempo(rendered,sr,settings.bpm,outputTempo(),dest);
             if(!rendered.empty()){rendered=groove::glueOutput(rendered,sr,activeTab==0?glue.getValue():0,grDb);if(rendered!=source)groove::preventOvers(rendered,peakDb);else peakDb=0;}
-            applyBassSubMute(rendered);
             glueInfo.setText("GR "+juce::String(grDb,1)+" dB"+(peakDb>0?" | peak trim "+juce::String(peakDb,1)+" dB":""),juce::dontSendNotification);
             if(sourcePreview||rendered.empty()){
                 auto preview=activeTab==2?source:groove::adaptTempo(source,sr,settings.bpm,outputTempo(),{});
-                applyBassSubMute(preview);
                 proc.setAudio(preview,sr);
             }
             else if(delta.getToggleState()&&isolationActive&&activeTab==0){
-                auto d=groove::adaptTempo(source,sr,settings.bpm,outputTempo(),dest);for(size_t c=0;c<d.size();++c)for(size_t j=0;j<std::min(d[c].size(),rendered[c].size());++j)d[c][j]-=rendered[c][j];applyBassSubMute(d);proc.setAudio(d,sr);monitorInfo.setText("DELTA - edits",juce::dontSendNotification);
+                auto d=groove::adaptTempo(source,sr,settings.bpm,outputTempo(),dest);for(size_t c=0;c<d.size();++c)for(size_t j=0;j<std::min(d[c].size(),rendered[c].size());++j)d[c][j]-=rendered[c][j];proc.setAudio(d,sr);monitorInfo.setText("DELTA - edits",juce::dontSendNotification);
             }else if(isolationActive&&activeTab!=2&&(monitorSolo!=I::All||soloHitId!=0)){
                 auto monitorSettings=outputSettings;monitorSettings.soloInstrument=monitorSolo;monitorSettings.soloEvent=soloHitId;
                 if(monitorSolo!=I::All){monitorSettings.stemGain[size_t(monitorSolo)]=1.f;monitorSettings.removed[size_t(monitorSolo)]=false;if(monitorSolo==I::Kick)monitorSettings.removeKick=false;if(monitorSolo==I::Clap)monitorSettings.removeClap=false;for(auto inst:groove::editingClasses)if(groove::instrumentMatches(monitorSolo,inst)){monitorSettings.stemGain[size_t(inst)]=1.f;monitorSettings.removed[size_t(inst)]=false;}}
-                auto audio=groove::renderIsolated(source,neural,hits,sr,monitorSettings);audio=groove::adaptTempo(audio,sr,settings.bpm,outputTempo(),dest);applyBassSubMute(audio);proc.setAudio(audio,sr);
+                auto audio=groove::renderIsolated(source,neural,hits,sr,monitorSettings);audio=groove::adaptTempo(audio,sr,settings.bpm,outputTempo(),dest);proc.setAudio(audio,sr);
             }else proc.setAudio(rendered,sr);
             patternView.repaint();
             updateSettings(false);
@@ -1995,8 +1982,7 @@ public:
         addAndMakeVisible(protect);protect.setToggleState(true,juce::dontSendNotification);addAndMakeVisible(delta);
         addAndMakeVisible(quarterSidechain);quarterSidechain.setTooltip("Use an optional, tempo-synced quarter-note Deep Remove release. Off by default for older sessions.");
         addAndMakeVisible(bassSubMute);bassSubMute.setClickingTogglesState(true);
-        bassSubMute.setTooltip("Mute detected Bass/Sub regions in the preview and rendered audio with 10 ms cosine fades. Source audio, event markers and separated stems remain unchanged.");
-        bassSubMute.onClick=[this]{refresh();};
+        bassSubMute.setTooltip("Unavailable: Bass/Sub detection identifies regions, not an isolated stem. The saved setting is retained but has no audio effect.");
         for(auto* l:{&glueInfo,&glueLabel,&levelLabel,&removeLabel}){addAndMakeVisible(*l);l->setColour(juce::Label::textColourId,muted);}
         glueLabel.setText("THE GLUE",juce::dontSendNotification);levelLabel.setText("LEVEL",juce::dontSendNotification);removeLabel.setText("REMOVE",juce::dontSendNotification);
         for(auto* b:{&buildPattern,&undoPattern,&redoPattern,static_cast<juce::TextButton*>(&extractBtn),&muteBtn,&deepBtn,&precisionBtn,&cleanOthersBtn,&showSelectedBtn,&fullMix,&snapBtn,&freeBtn,&duplicateBtn,&deleteBtn,&resetHitBtn,&transferBtn})addAndMakeVisible(*b);
