@@ -1,5 +1,8 @@
 name: macOS plugins smoke build
 on:
+  push:
+    branches:
+      - feature/tg-0914-bass-beta
   workflow_dispatch:
 permissions:
   contents: read
