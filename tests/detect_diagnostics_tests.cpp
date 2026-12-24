@@ -152,6 +152,35 @@ static void residualCandidatesStayUnclassified(){
  for(const auto& hit:grouped.hits[residualSlot])
   check(hit.instrument==Instrument::Unknown&&hit.instrumentConfidence==0);
 }
+static void groupedLabelsAndResidualOwnership(){
+ const double sr=44100.;const int n=44100;
+ Audio source(2,std::vector<float>(n));
+ NeuralSeparation input;input.valid=true;input.adaptive=true;
+ for(int slot:{6,7,8}){input.supported[slot]=true;input.stems[slot]=source;}
+ for(int slot:{6,7,8}){
+  const int onset=slot==6?5000:slot==7?18000:30000;
+  Hit h;h.sample=onset;h.instrument=modelClasses[slot];
+  h.instrumentConfidence=slot==6?.8f:slot==7?.7f:.9f;
+  input.hits[slot].push_back(h);
+  for(size_t c=0;c<source.size();++c)for(int j=0;j<800;++j){
+   const float value=float(.5*std::exp(-j/120.)*std::cos(j*.2));
+   source[c][size_t(onset+j)]=value;input.stems[slot][c][size_t(onset+j)]=value;
+  }
+ }
+ auto grouped=groupVisibleStems(source,sr,120,std::move(input));
+ check(grouped.supported[6]&&!grouped.supported[7]&&grouped.supported[residualSlot]);
+ check(grouped.hits[6].size()==2);
+ for(const auto& hit:grouped.hits[6]){
+  check(hit.instrument==Instrument::HandDrum&&hit.sourceSlot==6);
+  if(hit.sample==5000)check(hit.acousticSubtype==Instrument::Conga&&hit.instrumentConfidence==.8f);
+  else {check(hit.sample==18000);check(hit.acousticSubtype==Instrument::Bongo&&hit.instrumentConfidence==.7f);}
+ }
+ check(!grouped.hits[residualSlot].empty());
+ for(const auto& hit:grouped.hits[residualSlot])
+  check(hit.instrument==Instrument::Unknown&&hit.instrumentConfidence==0&&hit.sourceSlot==residualSlot);
+ check(std::any_of(grouped.hits[residualSlot].begin(),grouped.hits[residualSlot].end(),
+  [](const Hit& hit){return std::abs(hit.sample-30000)<1000;}));
+}
 static void swingChain177(){
  const double sr=44100.;const int n=100000;
  NeuralSeparation r;r.valid=true;r.supported[6]=true;
@@ -179,6 +208,7 @@ static void swingChain177(){
 }
 int main(){
  residualCandidatesStayUnclassified();
+ groupedLabelsAndResidualOwnership();
  groupedHandDrumRegionsKeepFastAttacks();
  groupedClapRegionsKeepFastAttacks();
  swingChain177();
