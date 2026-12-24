@@ -15,6 +15,9 @@ const char* instrumentShort(Instrument);
 bool instrumentMatches(Instrument filter,Instrument actual);
 using InstrumentFeatures = std::array<double,21>;
 InstrumentFeatures instrumentFeatures(const Audio&,double sr,int onset);
+// Pure/harmonic sub-bass tone (no stroke noise above 1 kHz, near-zero spectral
+// flatness, low peak). Hand-drum labels are withheld; kick logic is not involved.
+bool tonalLowGuard(const Audio&,double sr,int onset);
 
 enum class Preset { Straight, Underground, Latin, UKShuffle, Funky, Loose, Tight, House2026, TechHouseGroove };
 struct GrooveMap {
@@ -75,7 +78,13 @@ struct Settings {
 std::optional<double> tempoHintFromFilename(const std::string&,double durationSeconds);
 void classifyInstruments(const Audio&,double sr,std::vector<Hit>&,bool allowKick=true);
 enum class DetectionContext { Default, IsolatedOneShot };
+// Explicit one-shot context: secondary onsets inside this window are retained-attack tails/re-attacks.
+inline constexpr double oneShotReattackMinMs=30.,oneShotReattackMaxMs=150.;
+enum class DetectRejection { GlobalThreshold, LocalThreshold, MinSeparation };
+// Flux peaks that did not become hits (diagnostics only; ratio is flux/loudest flux, needed is the ratio that would have passed).
+struct RejectedOnset { int sample=0; DetectRejection reason=DetectRejection::GlobalThreshold; double ratio=0, needed=0; };
 struct DetectDiagnostics {
+    std::vector<RejectedOnset> rejectedOnsets;
     uint64_t suppressedOneShotReattacks=0;
     uint64_t framesAnalyzed=0;
     uint64_t rejectedGlobalThreshold=0;

@@ -130,6 +130,15 @@ InstrumentFeatures instrumentFeatures(const Audio& a,double sr,int onset){
     x[20]=std::log10(e3/e2);
     return x;
 }
+bool tonalLowGuard(const Audio& a,double sr,int onset){
+    if(!good(a)||sr<8000)return false;
+    // A 30 ms analysis window cut by the file end leaks broadband energy; look at the last full window instead.
+    const int onsetSafe=std::min(onset,int(a[0].size())-int(sr*.032));
+    if(onsetSafe<0)return false;
+    const auto f=instrumentFeatures(a,sr,onsetSafe);
+    // Measured margins: real conga/tumba one-shots have f[3]>=-3.9 and f[10]>=-4.7; pure lows sit at <=-6.3 and -6.7.
+    return f[8]<std::log10(260.)&&f[3]<-5.0&&f[10]<-5.5;
+}
 void classifyInstruments(const Audio& a,double sr,std::vector<Hit>& hits,bool allowKick){
     if(!good(a)||sr<8000)return;
     // One-shot files: align recognition to the genuine first energy rise,
@@ -205,6 +214,10 @@ void classifyInstruments(const Audio& a,double sr,std::vector<Hit>& hits,bool al
             auto f=instrumentFeatures(a,sr,h.sample);
             if(f[18]>std::log10(.75)&&f[8]<std::log10(170.)){h.instrument=Instrument::Kick;h.instrumentConfidence=.80f;}
         }
+        // Applied after the kick rule so kick decisions are unchanged.
+        if((h.instrument==Instrument::Conga||h.instrument==Instrument::Bongo||h.instrument==Instrument::HandDrum)&&tonalLowGuard(a,sr,onset)){
+            h.instrument=Instrument::Unknown;
+        }
     }
 }
 std::optional<double> tempoHintFromFilename(const std::string& name,double durationSeconds){
@@ -277,7 +290,14 @@ std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitiv
     std::vector<Hit> result;
     for(size_t k=0;k<frames;++k){
         double v=flux[k];
-        if(v<highest*(.025-.00020*sensitivity)){if(diagnostics)++diagnostics->rejectedGlobalThreshold;continue;}
+        if(v<highest*(.025-.00020*sensitivity)){
+            if(diagnostics){
+                ++diagnostics->rejectedGlobalThreshold;
+                if(v>highest*.002&&(k==0||flux[k-1]<v)&&(k+1>=frames||flux[k+1]<=v))
+                    diagnostics->rejectedOnsets.push_back({int(k)*hop,DetectRejection::GlobalThreshold,v/highest,.025-.00020*sensitivity});
+            }
+            continue;
+        }
         if((k>0&&flux[k-1]>=v)||(k+1<frames&&flux[k+1]>v)){if(diagnostics)++diagnostics->rejectedNonPeak;continue;}
         std::vector<double> local;
         for(int j=std::max(0,int(k)-radius);j<=std::min(int(frames)-1,int(k)+radius);++j)if(std::abs(j-int(k))>2)local.push_back(flux[j]);
@@ -285,7 +305,13 @@ std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitiv
         auto mid=local.begin()+local.size()/2;
         std::nth_element(local.begin(),mid,local.end());
         const double median=*mid;
-        if(v<median*(3.25-.021*sensitivity)+highest*.007){if(diagnostics)++diagnostics->rejectedLocalThreshold;continue;}
+        if(v<median*(3.25-.021*sensitivity)+highest*.007){
+            if(diagnostics){
+                ++diagnostics->rejectedLocalThreshold;
+                diagnostics->rejectedOnsets.push_back({int(k)*hop,DetectRejection::LocalThreshold,v/highest,(median*(3.25-.021*sensitivity)+highest*.007)/highest});
+            }
+            continue;
+        }
         // Seek the first meaningful amplitude rise near the spectral-flux peak.
         int center=int(k)*hop;
         int left=std::max(0,center-int((micro?.006:.014)*sr)),right=std::min(n-1,center+int((micro?.010:.021)*sr));
@@ -303,7 +329,10 @@ std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitiv
             if(hit.confidence>result.back().confidence*1.25f){
                 if(diagnostics)++diagnostics->replacedPreviousHit;
                 result.back()=hit;
-            }else if(diagnostics)++diagnostics->rejectedMinSeparation;
+            }else if(diagnostics){
+                ++diagnostics->rejectedMinSeparation;
+                diagnostics->rejectedOnsets.push_back({start,DetectRejection::MinSeparation,v/highest,0.});
+            }
         }else result.push_back(hit);
     }
     std::sort(result.begin(),result.end(),[](auto& x,auto& y){return x.sample<y.sample;});
@@ -314,7 +343,7 @@ std::vector<Hit> detect(const Audio& a,double sr,Profile profile,double sensitiv
         size_t kept=1;
         for(size_t i=1;i<result.size();++i){
             const double gap=(result[i].sample-result[kept-1].sample)*1000./sr;
-            if(gap>=30.&&gap<=89.){
+            if(gap>=oneShotReattackMinMs&&gap<=oneShotReattackMaxMs){
                 if(diagnostics)++diagnostics->suppressedOneShotReattacks;
             }else result[kept++]=result[i];
         }

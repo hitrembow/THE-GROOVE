@@ -1,0 +1,112 @@
+{
+  "roles": {
+    "flam_ghost": {
+      "label_ok": 0,
+      "label_unknown": 0,
+      "label_wrong": 0,
+      "median_amplitude_missed": 0.029734999999999998,
+      "missed": 12,
+      "missed_breakdown": {
+        "masked_by_louder_event": 12
+      },
+      "missed_detector_cause": {
+        "rejected_local": 12
+      },
+      "onset_found": 0,
+      "onset_recall": 0.0,
+      "truth": 12
+    },
+    "flam_main": {
+      "label_ok": 0,
+      "label_unknown": 1,
+      "label_wrong": 9,
+      "median_amplitude_missed": 0.258475,
+      "missed": 2,
+      "missed_breakdown": {
+        "isolated_low_level": 2
+      },
+      "missed_detector_cause": {
+        "rejected_local": 2
+      },
+      "onset_found": 10,
+      "onset_recall": 0.8333333333333334,
+      "truth": 12
+    },
+    "ghost": {
+      "label_ok": 1,
+      "label_unknown": 0,
+      "label_wrong": 14,
+      "median_amplitude_missed": 0.0283,
+      "missed": 71,
+      "missed_breakdown": {
+        "isolated_low_level": 66,
+        "masked_by_louder_event": 5
+      },
+      "missed_detector_cause": {
+        "rejected_local": 71
+      },
+      "onset_found": 15,
+      "onset_recall": 0.1744186046511628,
+      "truth": 86
+    },
+    "main": {
+      "label_ok": 39,
+      "label_unknown": 11,
+      "label_wrong": 135,
+      "median_amplitude_missed": 0.2838,
+      "missed": 307,
+      "missed_breakdown": {
+        "isolated_low_level": 100,
+        "masked_by_louder_event": 207
+      },
+      "missed_detector_cause": {
+        "no_flux_peak": 96,
+        "rejected_local": 113,
+        "rejected_min_separation": 98
+      },
+      "onset_found": 185,
+      "onset_recall": 0.37601626016260165,
+      "truth": 492
+    },
+    "overlap_layer": {
+      "label_ok": 0,
+      "label_unknown": 0,
+      "label_wrong": 1,
+      "median_amplitude_missed": 0.1971,
+      "missed": 11,
+      "missed_breakdown": {
+        "isolated_low_level": 1,
+        "masked_by_louder_event": 10
+      },
+      "missed_detector_cause": {
+        "rejected_local": 10,
+        "rejected_min_separation": 1
+      },
+      "onset_found": 1,
+      "onset_recall": 0.08333333333333333,
+      "truth": 12
+    },
+    "overlap_main": {
+      "label_ok": 4,
+      "label_unknown": 0,
+      "label_wrong": 5,
+      "median_amplitude_missed": 0.33983,
+      "missed": 3,
+      "missed_breakdown": {
+        "isolated_low_level": 2,
+        "masked_by_louder_event": 1
+      },
+      "missed_detector_cause": {
+        "no_flux_peak": 1,
+        "rejected_local": 1,
+        "rejected_min_separation": 1
+      },
+      "onset_found": 9,
+      "onset_recall": 0.75,
+      "truth": 12
+    }
+  },
+  "stage": "raw",
+  "tolerance_ms": 25.0,
+  "unmatched_detections": 34
+}

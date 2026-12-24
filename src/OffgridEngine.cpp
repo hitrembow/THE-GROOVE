@@ -409,6 +409,8 @@ NeuralSeparation separateExperimental(const Audio& a,double sr,const std::functi
                 local+=double(stem[c][q])*stem[c][q];localSource+=double(a[c][q])*a[c][q];
             }
             if(local<1.e-11||local/(localSource+1.e-15)<.003)continue;
+            // Pure/harmonic lows are not hand drums; judged on the source mix, since masked stems always look low-passed.
+            if((k==6||k==7)&&tonalLowGuard(a,sr,h.sample))continue;
             auto p=recogniseAt(stem,sr,h.sample,end);
             float conf=p[k];
             if(familyCandidate&&(k==4||k==6))conf=std::max(p[k],p[k+1]);
@@ -465,6 +467,7 @@ NeuralSeparation separateAdaptive0102(const Audio& a,double sr,const std::functi
         if(k==1){merge(0);merge(1);}else if(k==3)merge(5);else if(k==4)merge(7);
         std::vector<Hit> out;
         if(k!=0||allowKick)for(auto h:adaptiveHits0102(p,k,n,sr,mode>=6,mode>=9,mode>=11,sensitivity)){
+            if(d==6&&tonalLowGuard(a,sr,h.sample))continue;
             double e=0,m=0;int lo=std::max(0,h.sample-int(.003*sr));int hi=std::min(n,h.sample+int(.035*sr));
             for(size_t c=0;c<a.size();++c)for(int i=lo;i<hi;++i){e+=double(stem[c][i])*stem[c][i];m+=double(a[c][i])*a[c][i];}
             if(e<1e-12||e/(m+1e-15)<.0015)continue;

@@ -100,6 +100,22 @@ static int instrumentCsv(int argc,char** argv){
           <<" isolated="<<isolated.size()<<" residual_slot="<<residualSlot<<'\n';
  return std::cout?0:5;
 }
+static int onsetRejectCsv(int argc,char** argv){
+ using namespace groove;
+ if(argc!=3){std::cerr<<"Usage: groove_cli --onset-reject input.wav\n";return 2;}
+ Audio a;double sr=0;
+ if(!readSwingWav(argv[2],a,sr)){std::cerr<<"Unsupported or invalid WAV\n";return 3;}
+ DetectDiagnostics diag;
+ auto hits=detect(a,sr,Profile::Auto,55,false,&diag);
+ std::cout.imbue(std::locale::classic());std::cout<<std::setprecision(9);
+ std::cout<<"kind,sample,reason,ratio,needed\n";
+ for(const auto& h:hits)std::cout<<"hit,"<<h.sample<<",accepted,"<<h.confidence<<",0\n";
+ for(const auto& r:diag.rejectedOnsets){
+  const char* why=r.reason==DetectRejection::GlobalThreshold?"global":r.reason==DetectRejection::LocalThreshold?"local":"min_separation";
+  std::cout<<"rejected,"<<r.sample<<','<<why<<','<<r.ratio<<','<<r.needed<<'\n';
+ }
+ return std::cout?0:5;
+}
 static int swingCsv(int argc,char** argv){
  using namespace groove;
  if(argc!=6){std::cerr<<"Usage: groove_cli --swing-diagnostics input.wav BPM preset(0-8) swing(50-75)\n";return 2;}
@@ -126,6 +142,7 @@ int main(int argc,char**argv){
  using namespace groove;
  if(argc>1&&std::strcmp(argv[1],"--instrument-diagnostics")==0)return instrumentCsv(argc,argv);
  if(argc>1&&std::strcmp(argv[1],"--swing-diagnostics")==0)return swingCsv(argc,argv);
+ if(argc>1&&std::strcmp(argv[1],"--onset-reject")==0)return onsetRejectCsv(argc,argv);
  bool diagnostics=false;
  for(int i=1;i<argc;++i)if(std::strcmp(argv[i],"--diagnostics")==0)diagnostics=true;
  // Allow diagnostics before or after the existing mode.

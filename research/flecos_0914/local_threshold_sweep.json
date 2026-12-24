@@ -1,0 +1,44 @@
+{
+  "factors": {
+    "0.6": {
+      "real_hat_shaker_extra_detections": 199,
+      "real_hat_shaker_files": 45,
+      "synthetic_loops": {
+        "ghost": 46,
+        "overlap_layer": 1,
+        "spurious_extra": 104
+      }
+    },
+    "0.7": {
+      "real_hat_shaker_extra_detections": 124,
+      "real_hat_shaker_files": 45,
+      "synthetic_loops": {
+        "ghost": 39,
+        "spurious_extra": 62
+      }
+    },
+    "0.8": {
+      "real_hat_shaker_extra_detections": 71,
+      "real_hat_shaker_files": 45,
+      "synthetic_loops": {
+        "ghost": 28,
+        "spurious_extra": 45
+      }
+    },
+    "0.9": {
+      "real_hat_shaker_extra_detections": 32,
+      "real_hat_shaker_files": 45,
+      "synthetic_loops": {
+        "ghost": 14,
+        "spurious_extra": 17
+      }
+    },
+    "1.0": {
+      "real_hat_shaker_extra_detections": 0,
+      "real_hat_shaker_files": 45,
+      "synthetic_loops": {
+        "spurious_extra": 0
+      }
+    }
+  }
+}

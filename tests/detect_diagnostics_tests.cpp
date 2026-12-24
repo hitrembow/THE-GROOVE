@@ -6,7 +6,7 @@
 #include <iostream>
 #include <cstdlib>
 using namespace groove;
-static void check(bool ok){if(!ok){std::cerr<<"diagnostics regression\n";std::exit(1);}}
+static void check(bool ok,int line=__builtin_LINE()){if(!ok){std::cerr<<"diagnostics regression at line "<<line<<"\n";std::exit(1);}}
 static void swingOwnership(){
  const double sr=48000.;const int n=96000;
  Audio zero(2,std::vector<float>(n));
@@ -245,7 +245,80 @@ static void swingChain177(){
  dest=isolatedTargets(hits,r,n,sr,s,&d);
  for(size_t i=0;i<hits.size();++i)check(dest[i]==hits[i].sample);
 }
+static constexpr double pi=3.14159265358979323846;
+static unsigned noiseState=12345;
+static float noise(){noiseState=noiseState*1664525u+1013904223u;return float((noiseState>>8)&0xffff)/32768.f-1.f;}
+static void addBurst(Audio& a,double sr,double ms,double amp,double decayMs){
+ const int start=int(sr*ms/1000.);
+ for(auto& ch:a)for(int j=0;j<int(sr*.060)&&start+j<int(ch.size());++j)ch[size_t(start+j)]+=float(amp*std::exp(-j/(sr*decayMs/1000.)))*noise();
+}
+static void oneShotReattackWindow(){
+ const double sr=44100.;
+ for(double gapMs:{60.,120.,148.,220.}){
+  Audio a(2,std::vector<float>(size_t(sr*1.0)));
+  addBurst(a,sr,100,.6,12);addBurst(a,sr,100+gapMs,.6,12);
+  DetectDiagnostics policy;
+  auto normal=detect(a,sr,Profile::Auto,55);
+  auto isolated=detect(a,sr,Profile::Auto,55,false,&policy,DetectionContext::IsolatedOneShot);
+  check(normal.size()==2);
+  const bool inside=gapMs>=oneShotReattackMinMs&&gapMs<=oneShotReattackMaxMs;
+  check(isolated.size()==(inside?1u:2u)&&policy.suppressedOneShotReattacks==(inside?1u:0u));
+  check(isolated.front().sample==normal.front().sample);
+ }
+ // The window is explicit one-shot context only: loops keep re-attacks at every gap.
+ Audio loop(2,std::vector<float>(size_t(sr*3.0)));
+ addBurst(loop,sr,100,.6,12);addBurst(loop,sr,220,.6,12);
+ check(detect(loop,sr,Profile::Auto,55,false,nullptr,DetectionContext::IsolatedOneShot).size()==detect(loop,sr,Profile::Auto,55).size());
+}
+static Audio tone(double sr,double hz,std::initializer_list<double> harmonics,double seconds){
+ Audio a(2,std::vector<float>(size_t(sr*seconds)));
+ for(auto& ch:a)for(size_t j=0;j<ch.size();++j){
+  double t=j/sr,v=0;int k=1;for(double h:harmonics)v+=h*std::sin(2*pi*hz*k++*t);
+  ch[j]=float(.6*v*std::exp(-t*3)*std::min(1.,t/.004));
+ }
+ return a;
+}
+static void harmonicLowsStayOutOfConga(){
+ const double sr=44100.;
+ for(double hz:{80.,110.,150.,190.}){
+  auto a=tone(sr,hz,{1.,.6,.4,.3},.8);
+  for(auto& ch:a)ch.insert(ch.begin(),size_t(sr*.1),0.f);
+  check(tonalLowGuard(a,sr,int(sr*.1)));
+  auto hits=detect(a,sr,Profile::Auto,55);check(!hits.empty());
+  classifyInstruments(a,sr,hits,false);
+  for(const auto& h:hits)check(h.instrument!=Instrument::Conga&&h.instrument!=Instrument::Bongo&&h.instrument!=Instrument::HandDrum);
+ }
+ // A stroke with a noisy slap and a 220 Hz body is a hand drum and must not be guarded.
+ Audio conga(2,std::vector<float>(size_t(sr*.6)));
+ for(auto& ch:conga)for(size_t j=0;j<ch.size();++j){
+  double t=j/sr;ch[j]=float(.5*std::exp(-t*18)*std::sin(2*pi*220*t)+.3*std::exp(-t*120)*noise());
+ }
+ check(!tonalLowGuard(conga,sr,0));
+ // Degenerate input never triggers the guard.
+ check(!tonalLowGuard(Audio{},sr,0)&&!tonalLowGuard(Audio(2,std::vector<float>(64)),sr,10));
+}
+static void ghostRejectionDiagnostics(){
+ const double sr=44100.;
+ Audio a(2,std::vector<float>(size_t(sr*2.0)));
+ for(int k=0;k<8;++k){addBurst(a,sr,100+k*250.,.8,10);if(k%2)addBurst(a,sr,100+k*250.+125.,.008,6);}
+ DetectDiagnostics d;
+ auto hits=detect(a,sr,Profile::Auto,55,false,&d);
+ auto plain=detect(a,sr,Profile::Auto,55);
+ check(hits.size()==plain.size());
+ // Quiet ghosts are not hits, but the diagnostics say which gate rejected them and by how much.
+ int explained=0;
+ for(int k=1;k<8;k+=2){
+  const int ghost=int(sr*(100+k*250.+125.)/1000.);
+  check(std::none_of(hits.begin(),hits.end(),[&](const Hit& h){return std::abs(h.sample-ghost)<int(.020*sr);}));
+  for(const auto& r:d.rejectedOnsets)if(std::abs(r.sample-ghost)<int(.020*sr)&&r.ratio<r.needed+1e-12&&r.reason!=DetectRejection::MinSeparation){++explained;break;}
+ }
+ check(explained>=2);
+ for(const auto& r:d.rejectedOnsets)check(r.ratio>=0&&std::isfinite(r.needed));
+}
 int main(){
+ oneShotReattackWindow();
+ harmonicLowsStayOutOfConga();
+ ghostRejectionDiagnostics();
  residualCandidatesStayUnclassified();
  groupedLabelsAndResidualOwnership();
  rawMatchIsUnambiguousAndOwned();
@@ -279,7 +352,7 @@ int main(){
   if(!on.empty())check(!isolated.empty()&&isolated.front().sample==on.front().sample);
   for(size_t k=1;k<isolated.size();++k){
    double gap=(isolated[k].sample-isolated[k-1].sample)*1000./sr;
-   check(gap<30.||gap>89.);
+   check(gap<oneShotReattackMinMs||gap>oneShotReattackMaxMs);
   }
   Audio longAudio=a;for(auto& ch:longAudio)ch.resize(size_t(sr*2.1));
   auto longDefault=detect(longAudio,sr,profile,55,micro);
