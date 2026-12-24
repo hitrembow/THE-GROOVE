@@ -1,0 +1,76 @@
+{
+  "labels": {
+    "agogo": {
+      "independent_evidence": false,
+      "metrics": null,
+      "status": "observation",
+      "test_source_groups": [],
+      "train_source_groups": []
+    },
+    "cabasa": {
+      "independent_evidence": false,
+      "metrics": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "status": "observation",
+      "test_source_groups": [],
+      "train_source_groups": [
+        "Idiophones/Struck Idiophones/Cabasa"
+      ]
+    },
+    "claves": {
+      "independent_evidence": false,
+      "metrics": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "status": "observation",
+      "test_source_groups": [],
+      "train_source_groups": [
+        "Idiophones/Struck Idiophones/Claves"
+      ]
+    },
+    "cowbell": {
+      "independent_evidence": false,
+      "metrics": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "status": "observation",
+      "test_source_groups": [],
+      "train_source_groups": [
+        "Idiophones/Struck Idiophones/Cowbells"
+      ]
+    },
+    "darbuka": {
+      "independent_evidence": false,
+      "metrics": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 20
+      },
+      "status": "observation",
+      "test_source_groups": [
+        "Membranophones/Struck Membranophones/Darbuka"
+      ],
+      "train_source_groups": []
+    },
+    "timbale": {
+      "independent_evidence": false,
+      "metrics": null,
+      "status": "observation",
+      "test_source_groups": [],
+      "train_source_groups": []
+    }
+  },
+  "rule": "independent train/test source groups, >=5 test positives and test negatives, precision, recall and F1 each >=0.80",
+  "scope": "research only; no production integration or authorization"
+}

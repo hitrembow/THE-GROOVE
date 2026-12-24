@@ -1,0 +1,305 @@
+{
+  "baseline": {
+    "confusion_matrix": {
+      "bongo": {
+        "bongo": 1,
+        "conga": 27,
+        "cowbell": 0,
+        "darbuka": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "conga": {
+        "bongo": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "cowbell": {
+        "bongo": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "darbuka": {
+        "bongo": 3,
+        "conga": 0,
+        "cowbell": 1,
+        "darbuka": 0,
+        "timbale": 8,
+        "tom": 4,
+        "unknown": 4
+      },
+      "timbale": {
+        "bongo": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "tom": {
+        "bongo": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "unknown": {
+        "bongo": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      }
+    },
+    "per_class": {
+      "bongo": {
+        "f1": 0.0625,
+        "precision": 0.25,
+        "recall": 0.03571428571428571,
+        "support": 28
+      },
+      "conga": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "cowbell": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "darbuka": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 20
+      },
+      "timbale": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "tom": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "unknown": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      }
+    }
+  },
+  "baseline_binary_sha256": "ff8e8eae59b694acd9d3a82a3b4c651c3d2b1d050a2a0d86b643f750fcc0724f",
+  "candidate": {
+    "confusion_matrix": {
+      "bongo": {
+        "bongo": 0,
+        "cabasa": 1,
+        "claves": 1,
+        "cowbell": 13,
+        "darbuka": 0,
+        "hi_hat": 13,
+        "shaker": 0
+      },
+      "cabasa": {
+        "bongo": 0,
+        "cabasa": 0,
+        "claves": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hi_hat": 0,
+        "shaker": 0
+      },
+      "claves": {
+        "bongo": 0,
+        "cabasa": 0,
+        "claves": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hi_hat": 0,
+        "shaker": 0
+      },
+      "cowbell": {
+        "bongo": 0,
+        "cabasa": 0,
+        "claves": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hi_hat": 0,
+        "shaker": 0
+      },
+      "darbuka": {
+        "bongo": 0,
+        "cabasa": 1,
+        "claves": 0,
+        "cowbell": 8,
+        "darbuka": 0,
+        "hi_hat": 7,
+        "shaker": 4
+      },
+      "hi_hat": {
+        "bongo": 0,
+        "cabasa": 0,
+        "claves": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hi_hat": 0,
+        "shaker": 0
+      },
+      "shaker": {
+        "bongo": 0,
+        "cabasa": 0,
+        "claves": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hi_hat": 0,
+        "shaker": 0
+      }
+    },
+    "per_class": {
+      "bongo": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 28
+      },
+      "cabasa": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "claves": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "cowbell": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "darbuka": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 20
+      },
+      "hi_hat": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "shaker": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      }
+    }
+  },
+  "candidate_model_sha256": "fa6763d48a9d5fdc18c9c53458922ba67afee8115812fcb1304100ce40622a3d",
+  "candidate_training_classes": [
+    "cabasa",
+    "claves",
+    "conga",
+    "cowbell",
+    "hi_hat",
+    "shaker"
+  ],
+  "candidate_training_source_groups": [
+    "Idiophones/Struck Idiophones/Cabasa",
+    "Idiophones/Struck Idiophones/Claves",
+    "Idiophones/Struck Idiophones/Cowbells",
+    "Idiophones/Struck Idiophones/Hi-Hat Cymbal",
+    "Idiophones/Struck Idiophones/Shaker, Large",
+    "Idiophones/Struck Idiophones/Shaker, Small",
+    "Membranophones/Struck Membranophones/Conga"
+  ],
+  "hats_shakers": {
+    "baseline_false_hand": 0,
+    "candidate_false_hand": 0,
+    "count": 0
+  },
+  "scope": "one-shot, source-folder-held-out; not independent-session validation",
+  "test_count": 48,
+  "test_sha256": [
+    "03d4653d70e2180643872da4ebb94845f4da81b8d8f9ba2c7df3a611bd9d65ac",
+    "07986a1bc54b31dafd9c7dc250e42a613977b320b33b2e4652d21332064de4eb",
+    "0933627d939145e57ff95e93ce3618b0c35f8de6ed6f0f4bfad42f8dd66f8fa5",
+    "0ed0d8558dbc8eed7dfebe2ca12f1c66509953a0f87501ccc936f990de3ff3c1",
+    "0ee22ac30a27a1e91fbba58e0c4b36b28ea6c508dad5f11b10bdb9db07f2b443",
+    "1044ea2a44041d10c319c93a476232d86129b62e325ca544f93a50ebad8fd863",
+    "111c1cfc68fb407bf5235cc5fc31655d139da5bd12f26fb8840619a41405c527",
+    "2303c63b20c201fc080c65ad5183eed4f47f06b4664d28e3f968cdd7ca49dca1",
+    "30c83a15eb158a8114ada571c196027691cf205d9fd55423d4405a65b94dc231",
+    "34071020cd809365b706e121f5fd6b29e1c3208dd5a995b39c5f540c19693538",
+    "34f76e30a1fce60efc0e7f91df366352de3eb937427ee3b013e51a88773c2ad0",
+    "409a689357046784e6c4a13816cf2729422da61e06650917600e193b9ae720cc",
+    "46178c9f093afff957c62bbbf665aeaa2ecba5dc0f4d9118523446881aff0f1d",
+    "4803a5c4dffed1f93d03c5aabb4e353d058e16e0b7b5e73d5b205d9da4886947",
+    "4905c0cee5db34c8edfc49aa51d93f4a7d2a823190eaa12d2500515639a42cf3",
+    "64d46278b649476cbefcdf4ceec2618fcc500723348bfecb3620c8950e5d3753",
+    "6d6c6cb0898490532dadba6ec4a7f2440f8de6c94192f77af53a86878f0c562c",
+    "746f5c4d37cf956c083f0c98b74dd7b6f7daeda6405d7b1534bbc56f1b741e4a",
+    "782dbf065d6689dfe7820f8eade6c9ccde6bcc15a8baef473206462e600db011",
+    "7ebcd2149e8a75189446afba67c96b58f42757bf7aa355364f2e11cee705f33f",
+    "7f4237b693ff76ed43c1ba88e8a15bc9785f2e6d9420f7f57096bebf1526d31b",
+    "86aab33549dc1225ab3d2158675b0abfa76279274e453602bb80c3b88640558b",
+    "8a52008b9268f501d53db6068578ee0e831ff4af2d907724c18979bacf7ace1b",
+    "8cebede6dbb3927a740e14e4a1eb76f6731892acc51dcda56308736372abb3fe",
+    "8ec81b9724006b8181f7ef8d604a2e0fecd507c1baa22953f9ee25025662532b",
+    "93687d27113db3bd3aed93dd71d8a7e4e57385d8e420bd40d5eb24cac6a770fa",
+    "9775c01e17a2713c239c552b63c3b6e9068f782c70128737390f8508f14cffb0",
+    "9bb1b75fcbee2fc7cd61e0e462f20e21fee182d1086f90a650b571f21a938ad5",
+    "a247267b703a17d7f70190178b3b15ba030a9097b4b6a05a8e476e5733673b6b",
+    "ab61a720980c838d84909626ad4aa5216ef80d76e3a29f38df9fb03ea8e2b142",
+    "b3abfaa60f07e8321b41aa8dcc2ef98f8d5355b7a04dd60a95d991150a58f00b",
+    "ba755558fc30e112808a57543c8ae5d25bc09b1db3244d789fa898ff1eda0cb5",
+    "bf17760d121507998b70b7ad49f77740ca981faf0821d7003771224690e0efcb",
+    "c0884077c0e6e588b54514307d0ed220fcf606a08bca8cb89f3b7f5a800eb7b7",
+    "c420c680045ad6ecd3df5d01679ed280cbd0938b63b5c8c3cd740a7b6566bad5",
+    "c593cd3c010bdecb6c3b346d3335b9653d6aba04724e8427e9b6e328d2ba0b34",
+    "d06ff1c19c18909147d872e108dc82847f7dce3aa30db60537475d5e0b37ca88",
+    "da93f8eba020d57ec57c27505f4132c346900aee6a5f76e9754d01c93658a226",
+    "dd9b6239a151702966a995937f74ac022c9bb950c967277fbd16beaced0c9e1a",
+    "e0545bd20823bfcbf45a4fcf2a0973bb88a5a6897908f04942267cc6b3fe2826",
+    "e0c143a2d32aca5430ffe2254c699b772ecfeaf6eef9d4c414365b538f693916",
+    "e5311a8560dea027a3fdb1719fa6f257aaf3969fd5b7980c22700bccdfa7461e",
+    "e84226f80f3618b16135fe027c3ca646f233eae85c3be3b5c71218c6131cd33b",
+    "e896e57f35f497b6d00438f78343bdab2d7a655c7c179d24563edeebede6b6e3",
+    "e93ed5c0fbafc3f122ced7c56c3f08021d8616e96c81c42aa62c5f368111d001",
+    "f7aba2fb1ee750152b91b440348e52b0920210b603a60eca52183538462b2d93",
+    "fab8be03ed74577aafc7273641d215e0006862be20b3693d9247e6c2e677c06b",
+    "fad3522ab6ecf20c458469ad76cce43876be4b90f82fdc6944458b7ab91919f1"
+  ],
+  "test_source_groups": [
+    "Membranophones/Struck Membranophones/Bongos",
+    "Membranophones/Struck Membranophones/Darbuka"
+  ],
+  "timing": "not evaluated here"
+}
