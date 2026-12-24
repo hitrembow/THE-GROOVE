@@ -80,14 +80,15 @@ static int instrumentCsv(int argc,char** argv){
   separated.supported[size_t(k)]=!separated.hits[size_t(k)].empty();
  }
  separated=groupVisibleStems(a,sr,bpm,std::move(separated));
+ inheritRawClassification(separated,hits,sr);
  const auto isolated=isolatedHits(separated);
  std::cout.imbue(std::locale::classic());std::cout<<std::setprecision(9);
- std::cout<<"stage,sample,time_ms,slot,instrument,confidence,conga_score,bongo_score,kick_score,region_begin,region_end\n";
+ std::cout<<"stage,sample,time_ms,slot,instrument,confidence,conga_score,bongo_score,kick_score,region_begin,region_end,acoustic_subtype\n";
  auto write=[&](const char* stage,const Hit& h,int slot){
   std::cout<<stage<<','<<h.sample<<','<<h.sample*1000./sr<<','<<slot<<','
            <<instrumentName(h.instrument)<<','<<h.instrumentConfidence<<','
            <<h.classPresence[6]<<','<<h.classPresence[7]<<','<<h.classPresence[9]<<','
-           <<h.regionBegin<<','<<h.regionEnd<<'\n';
+           <<h.regionBegin<<','<<h.regionEnd<<','<<instrumentName(h.acousticSubtype)<<'\n';
  };
  for(const auto& h:hits)write("raw",h,-1);
  for(const auto& h:isolated)write("isolated",h,sourceSlotFor(separated,h));

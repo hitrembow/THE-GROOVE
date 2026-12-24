@@ -34,7 +34,9 @@ The CSV reports raw and grouped-isolated hits and Bass/Sub regions. Residual-slo
 hits are intentionally unclassified; scores and regions are estimates, not ground
 truth. The command accepts mono/stereo PCM16/24/32 or float32 WAVs up to 60 s;
 the separation path requires 32–64 kHz. It does not upload the input.
-Raw and isolated hits are separate detections, not a one-to-one mapping: raw
-labels and confidence are not transferred to isolated events. Supported
-Conga/Bongo estimates are grouped as HandDrum; hidden classes such as Timbale
-remain in the residual, whose attacks are independently detected as Unknown.
+Raw and isolated hits are separate detections. An unambiguous one-to-one match
+within 8 ms can add a raw subtype to a compatible HandDrum, Shaker or Tom
+estimate, with confidence capped at the lower estimate. Editable classes and
+audio ownership stay unchanged. Residual attacks remain Unknown, including
+hidden classes such as Timbale. The subtype is diagnostic metadata and is not
+stored in existing project sessions.

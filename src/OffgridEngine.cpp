@@ -22,6 +22,7 @@
 #include <cmath>
 #include <algorithm>
 #include <complex>
+#include <iterator>
 #include <numeric>
 namespace groove {
 namespace {
@@ -635,6 +636,45 @@ std::vector<Hit> isolatedHits(const NeuralSeparation& r){
     std::vector<Hit> out;if(!r.valid)return out;
     for(size_t k=0;k<modelClasses.size();++k)if(r.supported[k])out.insert(out.end(),r.hits[k].begin(),r.hits[k].end());
     std::stable_sort(out.begin(),out.end(),[](const Hit& a,const Hit& b){return a.sample<b.sample;});return out;
+}
+void inheritRawClassification(NeuralSeparation& r,const std::vector<Hit>& raw,double sr){
+    if(!r.valid||!r.grouped||!std::isfinite(sr)||sr<8000||sr>768000)return;
+    std::vector<const Hit*> originals;
+    std::vector<Hit*> isolated;
+    for(const auto& hit:raw)if(hit.sample>=0)originals.push_back(&hit);
+    for(size_t slot=0;slot<r.hits.size();++slot)
+        if(r.supported[slot])for(auto& hit:r.hits[slot])if(hit.sample>=0)isolated.push_back(&hit);
+    auto order=[](const auto* a,const auto* b){return a->sample<b->sample;};
+    std::stable_sort(originals.begin(),originals.end(),order);
+    std::stable_sort(isolated.begin(),isolated.end(),order);
+    const auto window=std::int64_t(std::lround(sr*.008));
+    auto uniqueNear=[window](const auto& items,int sample){
+        const auto first=std::lower_bound(items.begin(),items.end(),std::int64_t(sample)-window,
+            [](const auto* hit,std::int64_t value){return hit->sample<value;});
+        const auto last=std::upper_bound(first,items.end(),std::int64_t(sample)+window,
+            [](std::int64_t value,const auto* hit){return value<hit->sample;});
+        return first!=last&&std::next(first)==last?*first:nullptr;
+    };
+    for(auto* target:isolated){
+        const int slot=target->sourceSlot;
+        if(target->instrumentManual||slot<0||slot>=int(r.hits.size()))continue;
+        const auto* match=uniqueNear(originals,target->sample);
+        if(!match||uniqueNear(isolated,match->sample)!=target||
+           match->instrumentManual||!std::isfinite(match->instrumentConfidence)||
+           !std::isfinite(target->instrumentConfidence)||
+           target->instrumentConfidence<=0.f||match->instrumentConfidence>1.f)continue;
+        const bool hand=slot==6&&target->instrument==Instrument::HandDrum&&
+            (match->instrument==Instrument::Conga||match->instrument==Instrument::Bongo||
+             match->instrument==Instrument::HandDrum);
+        const bool shaker=slot==3&&target->instrument==Instrument::Shaker&&match->instrument==Instrument::Shaker;
+        const bool tom=slot==10&&target->instrument==Instrument::Tom&&match->instrument==Instrument::Tom;
+        if(!hand&&!shaker&&!tom)continue;
+        const float minimum=match->instrument==Instrument::HandDrum?.56f:recognitionThreshold(match->instrument);
+        if(match->instrumentConfidence<minimum)continue;
+        target->acousticSubtype=match->instrument;
+        target->instrumentConfidence=std::min(target->instrumentConfidence,match->instrumentConfidence);
+        target->confidence=target->instrumentConfidence;
+    }
 }
 static bool selectedForRemoval(const Settings& s,Instrument inst){
     if(inst==Instrument::Kick)return s.removeKick;

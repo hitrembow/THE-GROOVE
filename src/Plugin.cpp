@@ -187,7 +187,13 @@ public:
     std::function<void(double,double)> navigate;
     std::function<int(int)> duplicateDrag;
     bool didDuplicate=false;
-    juce::String displayName(const groove::Hit& h)const{return h.customName.empty()?laneName(h.instrument):juce::String(h.customName);}
+    juce::String displayName(const groove::Hit& h)const{
+        if(!h.customName.empty())return juce::String(h.customName);
+        if(!h.instrumentManual&&h.instrument==I::HandDrum&&
+           (h.acousticSubtype==I::Conga||h.acousticSubtype==I::Bongo))
+            return juce::String(groove::instrumentName(h.acousticSubtype))+" (estimate)";
+        return laneName(h.instrument);
+    }
     int laneScroll=0;double playFraction=0;bool playing=false;
     std::function<void(I)> chooseLane,soloLane,muteLane;
     std::function<void(int)> duplicate,deleteHit,resetHit;
@@ -1437,6 +1443,7 @@ class Editor final:public juce::AudioProcessorEditor, public juce::FileDragAndDr
                         sep.supported[k]=!sep.hits[k].empty();
                     }
                     work->separated=groove::groupVisibleStems(audio,rate,tempo,std::move(work->separated));
+                    groove::inheritRawClassification(work->separated,work->hits,rate);
                 }
             }catch(...){work->failed=true;}
             work->done=true;

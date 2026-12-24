@@ -181,6 +181,45 @@ static void groupedLabelsAndResidualOwnership(){
  check(std::any_of(grouped.hits[residualSlot].begin(),grouped.hits[residualSlot].end(),
   [](const Hit& hit){return std::abs(hit.sample-30000)<1000;}));
 }
+static void rawMatchIsUnambiguousAndOwned(){
+  for(double sr:{44100.,48000.}){
+   NeuralSeparation r;r.valid=true;r.grouped=true;r.supported[6]=true;r.supported[8]=true;r.supported[9]=true;
+   auto target=[&](int slot,int sample,Instrument inst){
+    Hit h;h.sample=sample;h.sourceSlot=slot;h.instrument=inst;h.instrumentConfidence=.7f;h.confidence=.7f;
+    r.hits[size_t(slot)].push_back(h);
+   };
+   target(6,10000,Instrument::HandDrum);
+   target(6,20000,Instrument::HandDrum);
+   target(6,30000,Instrument::HandDrum);
+   target(6,40000,Instrument::HandDrum);
+   target(6,40020,Instrument::HandDrum);
+   target(8,50000,Instrument::Unknown);
+   target(9,60000,Instrument::Kick);
+   auto makeRaw=[](int sample,Instrument inst,float confidence){
+    Hit h;h.sample=sample;h.instrument=inst;h.instrumentConfidence=confidence;return h;
+   };
+   const int window=int(std::lround(sr*.008));
+   std::vector<Hit> raw{makeRaw(10000+window,Instrument::Bongo,.9f),
+    makeRaw(20000+window+1,Instrument::Conga,.9f),
+    makeRaw(30000,Instrument::Bongo,.9f),makeRaw(30001,Instrument::Conga,.9f),
+    makeRaw(40010,Instrument::Bongo,.9f),makeRaw(50000,Instrument::Timbale,.9f),
+    makeRaw(60000,Instrument::Kick,.9f)};
+   inheritRawClassification(r,raw,sr);
+   const auto& hit=r.hits[6][0];
+   check(hit.instrument==Instrument::HandDrum&&hit.acousticSubtype==Instrument::Bongo);
+   check(hit.sourceSlot==6&&hit.instrumentConfidence==.7f&&hit.confidence==.7f);
+   for(size_t i=1;i<r.hits[6].size();++i)
+    check(r.hits[6][i].acousticSubtype==Instrument::Unknown);
+   check(r.hits[8][0].instrument==Instrument::Unknown&&r.hits[8][0].acousticSubtype==Instrument::Unknown);
+   check(r.hits[9][0].instrument==Instrument::Kick&&r.hits[9][0].acousticSubtype==Instrument::Unknown);
+   raw[0].instrumentConfidence=.60f;
+   inheritRawClassification(r,raw,sr);
+   check(r.hits[6][0].instrumentConfidence==.60f&&r.hits[6][0].confidence==.60f);
+   r.hits[6][0].instrumentManual=true;r.hits[6][0].acousticSubtype=Instrument::Unknown;
+   inheritRawClassification(r,raw,sr);
+   check(r.hits[6][0].acousticSubtype==Instrument::Unknown);
+  }
+}
 static void swingChain177(){
  const double sr=44100.;const int n=100000;
  NeuralSeparation r;r.valid=true;r.supported[6]=true;
@@ -209,6 +248,7 @@ static void swingChain177(){
 int main(){
  residualCandidatesStayUnclassified();
  groupedLabelsAndResidualOwnership();
+ rawMatchIsUnambiguousAndOwned();
  groupedHandDrumRegionsKeepFastAttacks();
  groupedClapRegionsKeepFastAttacks();
  swingChain177();

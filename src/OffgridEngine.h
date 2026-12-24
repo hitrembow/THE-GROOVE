@@ -57,6 +57,8 @@ NeuralSeparation groupHandDrumStems097(const Audio&,double sr,NeuralSeparation);
  // Timelines are per separated stem; coincident instruments may be edited independently.
 int sourceSlotFor(const NeuralSeparation&,const Hit&);
 std::vector<Hit> isolatedHits(const NeuralSeparation&);
+// Match only unambiguous raw attacks to compatible, non-residual stems.
+void inheritRawClassification(NeuralSeparation&,const std::vector<Hit>& raw,double sr);
 struct SwingEventDiagnostic {
     uint64_t eventId=0;
     Instrument instrument=Instrument::Unknown, acousticSubtype=Instrument::Unknown;
