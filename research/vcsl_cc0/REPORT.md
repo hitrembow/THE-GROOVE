@@ -5,6 +5,108 @@ los objetivos de congas/bongos >=95%, timing <3 ms, ghost notes ni reducción de
 falsos positivos de hi-hat/shaker. No modificar producción a partir de este
 experimento.
 
+## Iteración experimental: diciembre de 2026
+
+`experiment.py` entrena un nuevo centroide espectral/transitorio normalizado.
+Solo train recibe cinco variantes one-shot reproducibles: original, ganancia,
+pitch +0.4 semitonos, filtro suave y eco corto. No se crean mezclas ni se aplica
+aumento a val/test. El remuestreo incorpora un filtro paso bajo simple, insuficiente
+para garantizar rechazo completo de alias. Cada ventana empieza en el primer
+cruce del 10% del pico y dura hasta 128 ms; baseline `--presence` recibe la misma
+ventana mono, pero conserva su propio procesamiento y umbrales de producción.
+Los scores del candidato son similitudes de distancia, **no probabilidades ni
+equivalentes a los scores raw 0.52–0.56** del plugin.
+
+El split alternativo mantiene unida cada carpeta y los clusters de duplicados:
+
+| Clase | Train WAV/grupos | Val WAV/grupos | Test WAV/grupos |
+|---|---:|---:|---:|
+| bongo | 28/1 | 0/0 | 0/0 |
+| conga | 34/1 | 0/0 | 0/0 |
+| hi-hat | 15/1 | 0/0 | 0/0 |
+| shaker | 16/1 | 2/1 | 6/1 |
+| darbuka | 0/0 | 0/0 | 20/1 |
+| agogo | 0/0 | 15/1 | 0/0 |
+| timbal, hand drum, bass | 0/0 | 0/0 | 0/0 |
+
+Cabasa, claves y cowbell están íntegramente en train. La agrupación evita dividir
+una carpeta o cluster entre particiones, pero **carpetas distintas no demuestran
+grabaciones ni sesiones independientes**. Además, parte de test se examinó en
+el experimento anterior: este resultado es exploratorio, no un test ciego final.
+
+La calibración selecciona por clase en val el umbral que maximiza F1 entre los
+que alcanzan precision >0.80, y se abstiene si no hay positivos/negativos o si
+no existe tal umbral. Bongo y conga no tienen positivos en val; shaker solo
+tiene dos y no existe umbral que cumpla la condición. Resultado: **todos los
+umbrales quedan sin calibrar y las 26 predicciones test son `unknown`**.
+No se ha resuelto la separación Bongo/Conga/Timbale/Hand drum.
+
+| Test (26 WAV) | Baseline | Candidato calibrado |
+|---|---:|---:|
+| Shaker: precision / recall / F1 (6 positivos) | 1.00 / 0.667 / 0.80 | indefinida / 0 / 0 |
+| Shaker detectado erróneamente como percusión de mano | 0/6 | 0/6 |
+| Darbuka: recall (20 positivos) | 0 | 0 |
+| Bongo, conga, timbal, hand drum, hi-hat o bass | sin positivos | sin positivos |
+
+Ninguna clase objetivo acredita **precision, recall y F1 >0.80**. Shaker queda
+por debajo: baseline F1 es exactamente 0.80 y su recall es inferior; candidato
+rechaza todos. El 0/6 de falsos positivos del candidato es trivial por abstención,
+no una mejora; no hay hi-hats de test. Las matrices completas, soporte y
+predicciones figuran en `candidate_metrics.json`. También se guardan métricas
+del vecino más cercano **sin calibrar** únicamente como diagnóstico: no son
+predicciones aceptadas ni evidencia de mejora.
+
+No hay graves armónicos etiquetados: no se puede cuantificar su confusión con
+Conga/Unclassified. Tampoco hay anotaciones humanas de onset: el error temporal
+no se ha medido. El pipeline previo `timing.py` sigue reservado solo para timing.
+El binario baseline utilizado se identifica por SHA-256 en las métricas; no se
+verificó independientemente su revisión de compilación.
+
+Para repetir esta iteración en Mac, tras `prepare.py fetch` y `prepare.py split`:
+
+```sh
+python research/vcsl_cc0/experiment.py --baseline /ruta/groove_cli
+python -m unittest discover -s research/vcsl_cc0 -p 'test_*.py'
+```
+
+Para el banco local, preparar un CSV manual con etiquetas y fuente verificadas.
+Una fila por WAV; rutas absolutas o relativas al CSV. Etiquetas admitidas:
+`bongo`, `conga`, `timbale`, `hand_drum`, `hi_hat`, `shaker`, `bass`, `agogo`,
+`cabasa`, `claves`, `cowbell`, `darbuka`, `unknown`. `source_id` identifica la
+sesión/fuente física, no cada archivo; `verified=yes` afirma que la etiqueta y
+su independencia respecto a VCSL fueron verificadas por quien anota.
+
+```csv
+path,label,source_id,verified
+/ruta/banco/bongo01.wav,bongo,sesion_bongo_01,yes
+/ruta/banco/bass01.wav,bass,sesion_bass_01,yes
+```
+
+```sh
+python research/vcsl_cc0/eval_local_bank.py bank --manifest /ruta/banco.csv \
+  --baseline /ruta/groove_cli --output research/vcsl_cc0/data/bank_metrics.json
+python research/vcsl_cc0/eval_local_bank.py bank --manifest /ruta/test.csv \
+  --calibration-manifest /ruta/validacion.csv --baseline /ruta/groove_cli \
+  --output research/vcsl_cc0/data/bank_calibrado.json
+python research/vcsl_cc0/eval_local_bank.py loop \
+  --input /ruta/RARE_Bongo_pattern_104_WET_loop.wav --bpm 127 \
+  --baseline /ruta/groove_cli --output research/vcsl_cc0/data/rare_events.csv
+```
+
+El banco informa matrices, soporte, falsos positivos de hats/shakers y graves
+como conga/unknown. La CLI rechaza hashes idénticos y similitudes evidentes con
+VCSL; con `--calibration-manifest` calcula umbrales solo en validación y rechaza
+fuentes repetidas, hashes idénticos y similitudes evidentes entre validación y
+test. Ambos CSV requieren el mismo formato y fuentes físicamente independientes.
+El informe guarda umbrales, hashes y fuentes de calibración; estos umbrales no se
+exportan al comando de loop. La huella parcial no prueba independencia, ni
+detecta toda contaminación. No verifica la veracidad de etiquetas/fuentes.
+El loop sin anotaciones solo
+produce eventos raw/isolated del baseline y predicciones del candidato en
+eventos raw: no mide precisión ni timing. Ambos comandos requieren modelo y
+datos VCSL locales para verificar procedencia; no copian ni suben audio. Admiten
+WAV PCM entero mono/estéreo; los scores no calibrados se identifican como tales.
+
 ## Datos y licencia
 
 Fuente: [VCSL](https://github.com/sgossner/VCSL), revisión fija
@@ -40,7 +142,7 @@ relaciones transitivas. Se encontraron 0 duplicados exactos y 0 enlaces
 intercarpeta por similitud. Esta huella parcial puede pasar por alto duplicados o
 variaciones: no demuestra ausencia absoluta de fuga.
 
-## Experimento ejecutado
+## Experimento anterior (78d921d)
 
 El split determinista por grupos coloca bongo (28) y darbuka (20) en test,
 agogo (15) y dos shakers en validación; train contiene cabasa (6), claves (12),

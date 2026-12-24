@@ -1,0 +1,1038 @@
+{
+  "baseline": {
+    "bass": {
+      "as_conga": 0,
+      "as_unknown": 0,
+      "count": 0
+    },
+    "confusion_matrix": {
+      "bass": {
+        "bass": 0,
+        "bongo": 0,
+        "clap": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "bongo": {
+        "bass": 0,
+        "bongo": 0,
+        "clap": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "clap": {
+        "bass": 0,
+        "bongo": 0,
+        "clap": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "conga": {
+        "bass": 0,
+        "bongo": 0,
+        "clap": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "darbuka": {
+        "bass": 0,
+        "bongo": 2,
+        "clap": 1,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 5,
+        "tom": 2,
+        "unknown": 10
+      },
+      "hand_drum": {
+        "bass": 0,
+        "bongo": 0,
+        "clap": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "hi_hat": {
+        "bass": 0,
+        "bongo": 0,
+        "clap": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "shaker": {
+        "bass": 0,
+        "bongo": 0,
+        "clap": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 2,
+        "shaker": 4,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "timbale": {
+        "bass": 0,
+        "bongo": 0,
+        "clap": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "tom": {
+        "bass": 0,
+        "bongo": 0,
+        "clap": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      },
+      "unknown": {
+        "bass": 0,
+        "bongo": 0,
+        "clap": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "tom": 0,
+        "unknown": 0
+      }
+    },
+    "hats_shakers": {
+      "count": 6,
+      "false_hand": 0,
+      "false_hand_rate": 0.0
+    },
+    "per_class": {
+      "bass": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      },
+      "bongo": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 2,
+        "recall": null,
+        "support": 0
+      },
+      "clap": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 1,
+        "recall": null,
+        "support": 0
+      },
+      "conga": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      },
+      "darbuka": {
+        "f1": 0.0,
+        "precision": null,
+        "predicted": 0,
+        "recall": 0.0,
+        "support": 20
+      },
+      "hand_drum": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      },
+      "hi_hat": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 2,
+        "recall": null,
+        "support": 0
+      },
+      "shaker": {
+        "f1": 0.8,
+        "precision": 1.0,
+        "predicted": 4,
+        "recall": 0.6666666666666666,
+        "support": 6
+      },
+      "timbale": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 5,
+        "recall": null,
+        "support": 0
+      },
+      "tom": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 2,
+        "recall": null,
+        "support": 0
+      },
+      "unknown": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 10,
+        "recall": null,
+        "support": 0
+      }
+    }
+  },
+  "baseline_sha256": "ff8e8eae59b694acd9d3a82a3b4c651c3d2b1d050a2a0d86b643f750fcc0724f",
+  "calibration": {
+    "bongo": {
+      "negative": 17,
+      "positive": 0,
+      "threshold": null
+    },
+    "cabasa": {
+      "negative": 17,
+      "positive": 0,
+      "threshold": null
+    },
+    "claves": {
+      "negative": 17,
+      "positive": 0,
+      "threshold": null
+    },
+    "conga": {
+      "negative": 17,
+      "positive": 0,
+      "threshold": null
+    },
+    "cowbell": {
+      "negative": 17,
+      "positive": 0,
+      "threshold": null
+    },
+    "hi_hat": {
+      "negative": 17,
+      "positive": 0,
+      "threshold": null
+    },
+    "shaker": {
+      "negative": 15,
+      "positive": 2,
+      "threshold": null
+    }
+  },
+  "candidate": {
+    "bass": {
+      "as_conga": 0,
+      "as_unknown": 0,
+      "count": 0
+    },
+    "confusion_matrix": {
+      "bass": {
+        "bass": 0,
+        "bongo": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "unknown": 0
+      },
+      "bongo": {
+        "bass": 0,
+        "bongo": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "unknown": 0
+      },
+      "conga": {
+        "bass": 0,
+        "bongo": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "unknown": 0
+      },
+      "darbuka": {
+        "bass": 0,
+        "bongo": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "unknown": 20
+      },
+      "hand_drum": {
+        "bass": 0,
+        "bongo": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "unknown": 0
+      },
+      "hi_hat": {
+        "bass": 0,
+        "bongo": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "unknown": 0
+      },
+      "shaker": {
+        "bass": 0,
+        "bongo": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "unknown": 6
+      },
+      "timbale": {
+        "bass": 0,
+        "bongo": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "unknown": 0
+      },
+      "unknown": {
+        "bass": 0,
+        "bongo": 0,
+        "conga": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0,
+        "unknown": 0
+      }
+    },
+    "hats_shakers": {
+      "count": 6,
+      "false_hand": 0,
+      "false_hand_rate": 0.0
+    },
+    "per_class": {
+      "bass": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      },
+      "bongo": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      },
+      "conga": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      },
+      "darbuka": {
+        "f1": 0.0,
+        "precision": null,
+        "predicted": 0,
+        "recall": 0.0,
+        "support": 20
+      },
+      "hand_drum": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      },
+      "hi_hat": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      },
+      "shaker": {
+        "f1": 0.0,
+        "precision": null,
+        "predicted": 0,
+        "recall": 0.0,
+        "support": 6
+      },
+      "timbale": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      },
+      "unknown": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 26,
+        "recall": null,
+        "support": 0
+      }
+    }
+  },
+  "eligibility": {
+    "bass": "not verified: independent train/validation/test sources unavailable",
+    "bongo": "not verified: independent train/validation/test sources unavailable",
+    "conga": "not verified: independent train/validation/test sources unavailable",
+    "hand_drum": "not verified: independent train/validation/test sources unavailable",
+    "hi_hat": "not verified: independent train/validation/test sources unavailable",
+    "shaker": "not verified: independent train/validation/test sources unavailable",
+    "timbale": "not verified: independent train/validation/test sources unavailable"
+  },
+  "model_sha256": "432d32db2ffc14680203a9a1ac4127703f9441ff053937b9b5704c41190e0e83",
+  "predictions": [
+    {
+      "baseline": "hi_hat",
+      "candidate": "unknown",
+      "sha256": "0d3d62742a6c01ec8b8812faee945eaa2e75bfe02f83df3cc622ba7f00213ddf",
+      "similarity_not_probability": 0.6066005483653496,
+      "truth": "shaker",
+      "uncalibrated_nearest": "cabasa"
+    },
+    {
+      "baseline": "hi_hat",
+      "candidate": "unknown",
+      "sha256": "cb8491cc4bf7ac760109d45de445a7a21fd70217575f503e2ce4873bcd4cf1f9",
+      "similarity_not_probability": 0.4846864370282695,
+      "truth": "shaker",
+      "uncalibrated_nearest": "cabasa"
+    },
+    {
+      "baseline": "shaker",
+      "candidate": "unknown",
+      "sha256": "e83a95d7f1f493246afc77c2709d8093112342486efa92150e6fcf0a345871cb",
+      "similarity_not_probability": 0.24345631111609908,
+      "truth": "shaker",
+      "uncalibrated_nearest": "shaker"
+    },
+    {
+      "baseline": "shaker",
+      "candidate": "unknown",
+      "sha256": "afd3562238b1ce31a39e07adc4eed0ca5b69e10d6275a7cb9c4be16b55d4f741",
+      "similarity_not_probability": 0.4668953049811916,
+      "truth": "shaker",
+      "uncalibrated_nearest": "shaker"
+    },
+    {
+      "baseline": "shaker",
+      "candidate": "unknown",
+      "sha256": "f6bbd4b897a18af5d567cf7925d402a8b854a8f31c1cf3c706f91bf96815b7c7",
+      "similarity_not_probability": 0.21730149851140396,
+      "truth": "shaker",
+      "uncalibrated_nearest": "shaker"
+    },
+    {
+      "baseline": "shaker",
+      "candidate": "unknown",
+      "sha256": "b07a454696598c9aed241e13af9383f5d160a760455f9b7b03ae46b634189619",
+      "similarity_not_probability": 0.2360104056969797,
+      "truth": "shaker",
+      "uncalibrated_nearest": "shaker"
+    },
+    {
+      "baseline": "tom",
+      "candidate": "unknown",
+      "sha256": "8cebede6dbb3927a740e14e4a1eb76f6731892acc51dcda56308736372abb3fe",
+      "similarity_not_probability": 0.6561663075015907,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "conga"
+    },
+    {
+      "baseline": "tom",
+      "candidate": "unknown",
+      "sha256": "c0884077c0e6e588b54514307d0ed220fcf606a08bca8cb89f3b7f5a800eb7b7",
+      "similarity_not_probability": 0.6430268900461386,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "conga"
+    },
+    {
+      "baseline": "unknown",
+      "candidate": "unknown",
+      "sha256": "9775c01e17a2713c239c552b63c3b6e9068f782c70128737390f8508f14cffb0",
+      "similarity_not_probability": 0.6074539419170585,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "conga"
+    },
+    {
+      "baseline": "timbale",
+      "candidate": "unknown",
+      "sha256": "1044ea2a44041d10c319c93a476232d86129b62e325ca544f93a50ebad8fd863",
+      "similarity_not_probability": 0.6152276685399584,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "conga"
+    },
+    {
+      "baseline": "bongo",
+      "candidate": "unknown",
+      "sha256": "34071020cd809365b706e121f5fd6b29e1c3208dd5a995b39c5f540c19693538",
+      "similarity_not_probability": 0.2888886142983766,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "hi_hat"
+    },
+    {
+      "baseline": "bongo",
+      "candidate": "unknown",
+      "sha256": "f7aba2fb1ee750152b91b440348e52b0920210b603a60eca52183538462b2d93",
+      "similarity_not_probability": 0.2995925538659114,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "cowbell"
+    },
+    {
+      "baseline": "unknown",
+      "candidate": "unknown",
+      "sha256": "86aab33549dc1225ab3d2158675b0abfa76279274e453602bb80c3b88640558b",
+      "similarity_not_probability": 0.2759367065563951,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "cowbell"
+    },
+    {
+      "baseline": "unknown",
+      "candidate": "unknown",
+      "sha256": "e5311a8560dea027a3fdb1719fa6f257aaf3969fd5b7980c22700bccdfa7461e",
+      "similarity_not_probability": 0.6443122538669656,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "cowbell"
+    },
+    {
+      "baseline": "unknown",
+      "candidate": "unknown",
+      "sha256": "bf17760d121507998b70b7ad49f77740ca981faf0821d7003771224690e0efcb",
+      "similarity_not_probability": 0.651974002944833,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "cowbell"
+    },
+    {
+      "baseline": "unknown",
+      "candidate": "unknown",
+      "sha256": "e84226f80f3618b16135fe027c3ca646f233eae85c3be3b5c71218c6131cd33b",
+      "similarity_not_probability": 0.5214782464922948,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "bongo"
+    },
+    {
+      "baseline": "unknown",
+      "candidate": "unknown",
+      "sha256": "ba755558fc30e112808a57543c8ae5d25bc09b1db3244d789fa898ff1eda0cb5",
+      "similarity_not_probability": 0.5212874608873356,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "cowbell"
+    },
+    {
+      "baseline": "unknown",
+      "candidate": "unknown",
+      "sha256": "e896e57f35f497b6d00438f78343bdab2d7a655c7c179d24563edeebede6b6e3",
+      "similarity_not_probability": 0.5027941369196292,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "cowbell"
+    },
+    {
+      "baseline": "clap",
+      "candidate": "unknown",
+      "sha256": "782dbf065d6689dfe7820f8eade6c9ccde6bcc15a8baef473206462e600db011",
+      "similarity_not_probability": 0.6931316192710678,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "cowbell"
+    },
+    {
+      "baseline": "timbale",
+      "candidate": "unknown",
+      "sha256": "c420c680045ad6ecd3df5d01679ed280cbd0938b63b5c8c3cd740a7b6566bad5",
+      "similarity_not_probability": 0.5415567592253984,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "cabasa"
+    },
+    {
+      "baseline": "timbale",
+      "candidate": "unknown",
+      "sha256": "6d6c6cb0898490532dadba6ec4a7f2440f8de6c94192f77af53a86878f0c562c",
+      "similarity_not_probability": 0.4291720628268723,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "hi_hat"
+    },
+    {
+      "baseline": "unknown",
+      "candidate": "unknown",
+      "sha256": "e0545bd20823bfcbf45a4fcf2a0973bb88a5a6897908f04942267cc6b3fe2826",
+      "similarity_not_probability": 0.4168025910287697,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "cowbell"
+    },
+    {
+      "baseline": "timbale",
+      "candidate": "unknown",
+      "sha256": "d06ff1c19c18909147d872e108dc82847f7dce3aa30db60537475d5e0b37ca88",
+      "similarity_not_probability": 0.1803688292164299,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "shaker"
+    },
+    {
+      "baseline": "unknown",
+      "candidate": "unknown",
+      "sha256": "9bb1b75fcbee2fc7cd61e0e462f20e21fee182d1086f90a650b571f21a938ad5",
+      "similarity_not_probability": 0.3465078241710194,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "shaker"
+    },
+    {
+      "baseline": "timbale",
+      "candidate": "unknown",
+      "sha256": "ab61a720980c838d84909626ad4aa5216ef80d76e3a29f38df9fb03ea8e2b142",
+      "similarity_not_probability": 0.2822639040551263,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "shaker"
+    },
+    {
+      "baseline": "unknown",
+      "candidate": "unknown",
+      "sha256": "93687d27113db3bd3aed93dd71d8a7e4e57385d8e420bd40d5eb24cac6a770fa",
+      "similarity_not_probability": 0.14424505369147186,
+      "truth": "darbuka",
+      "uncalibrated_nearest": "shaker"
+    }
+  ],
+  "scope": "VCSL one-shots; grouped by folder, recording independence unverified",
+  "source_support": {
+    "agogo": {
+      "test": {
+        "groups": 0,
+        "wav": 0
+      },
+      "train": {
+        "groups": 0,
+        "wav": 0
+      },
+      "val": {
+        "groups": 1,
+        "wav": 15
+      }
+    },
+    "bongo": {
+      "test": {
+        "groups": 0,
+        "wav": 0
+      },
+      "train": {
+        "groups": 1,
+        "wav": 28
+      },
+      "val": {
+        "groups": 0,
+        "wav": 0
+      }
+    },
+    "cabasa": {
+      "test": {
+        "groups": 0,
+        "wav": 0
+      },
+      "train": {
+        "groups": 1,
+        "wav": 6
+      },
+      "val": {
+        "groups": 0,
+        "wav": 0
+      }
+    },
+    "claves": {
+      "test": {
+        "groups": 0,
+        "wav": 0
+      },
+      "train": {
+        "groups": 1,
+        "wav": 12
+      },
+      "val": {
+        "groups": 0,
+        "wav": 0
+      }
+    },
+    "conga": {
+      "test": {
+        "groups": 0,
+        "wav": 0
+      },
+      "train": {
+        "groups": 1,
+        "wav": 34
+      },
+      "val": {
+        "groups": 0,
+        "wav": 0
+      }
+    },
+    "cowbell": {
+      "test": {
+        "groups": 0,
+        "wav": 0
+      },
+      "train": {
+        "groups": 1,
+        "wav": 13
+      },
+      "val": {
+        "groups": 0,
+        "wav": 0
+      }
+    },
+    "darbuka": {
+      "test": {
+        "groups": 1,
+        "wav": 20
+      },
+      "train": {
+        "groups": 0,
+        "wav": 0
+      },
+      "val": {
+        "groups": 0,
+        "wav": 0
+      }
+    },
+    "hi_hat": {
+      "test": {
+        "groups": 0,
+        "wav": 0
+      },
+      "train": {
+        "groups": 1,
+        "wav": 15
+      },
+      "val": {
+        "groups": 0,
+        "wav": 0
+      }
+    },
+    "shaker": {
+      "test": {
+        "groups": 1,
+        "wav": 6
+      },
+      "train": {
+        "groups": 1,
+        "wav": 16
+      },
+      "val": {
+        "groups": 1,
+        "wav": 2
+      }
+    }
+  },
+  "test_count": 26,
+  "test_groups": [
+    "Idiophones/Struck Idiophones/Shaker, Large",
+    "Membranophones/Struck Membranophones/Darbuka"
+  ],
+  "test_threshold_observations": {
+    "baseline": {
+      "bass": "not_evaluable_no_test_positives",
+      "bongo": "not_evaluable_no_test_positives",
+      "conga": "not_evaluable_no_test_positives",
+      "hand_drum": "not_evaluable_no_test_positives",
+      "hi_hat": "not_evaluable_no_test_positives",
+      "shaker": "below_target",
+      "timbale": "not_evaluable_no_test_positives"
+    },
+    "candidate": {
+      "bass": "not_evaluable_no_test_positives",
+      "bongo": "not_evaluable_no_test_positives",
+      "conga": "not_evaluable_no_test_positives",
+      "hand_drum": "not_evaluable_no_test_positives",
+      "hi_hat": "not_evaluable_no_test_positives",
+      "shaker": "below_target",
+      "timbale": "not_evaluable_no_test_positives"
+    }
+  },
+  "timing": {
+    "reason": "No human-verified source onset annotations",
+    "status": "not evaluated"
+  },
+  "uncalibrated_nearest_diagnostic": {
+    "bass": {
+      "as_conga": 0,
+      "as_unknown": 0,
+      "count": 0
+    },
+    "confusion_matrix": {
+      "bass": {
+        "bass": 0,
+        "bongo": 0,
+        "cabasa": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0
+      },
+      "bongo": {
+        "bass": 0,
+        "bongo": 0,
+        "cabasa": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0
+      },
+      "cabasa": {
+        "bass": 0,
+        "bongo": 0,
+        "cabasa": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0
+      },
+      "conga": {
+        "bass": 0,
+        "bongo": 0,
+        "cabasa": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0
+      },
+      "cowbell": {
+        "bass": 0,
+        "bongo": 0,
+        "cabasa": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0
+      },
+      "darbuka": {
+        "bass": 0,
+        "bongo": 1,
+        "cabasa": 1,
+        "conga": 4,
+        "cowbell": 8,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 2,
+        "shaker": 4,
+        "timbale": 0
+      },
+      "hand_drum": {
+        "bass": 0,
+        "bongo": 0,
+        "cabasa": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0
+      },
+      "hi_hat": {
+        "bass": 0,
+        "bongo": 0,
+        "cabasa": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0
+      },
+      "shaker": {
+        "bass": 0,
+        "bongo": 0,
+        "cabasa": 2,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 4,
+        "timbale": 0
+      },
+      "timbale": {
+        "bass": 0,
+        "bongo": 0,
+        "cabasa": 0,
+        "conga": 0,
+        "cowbell": 0,
+        "darbuka": 0,
+        "hand_drum": 0,
+        "hi_hat": 0,
+        "shaker": 0,
+        "timbale": 0
+      }
+    },
+    "hats_shakers": {
+      "count": 6,
+      "false_hand": 0,
+      "false_hand_rate": 0.0
+    },
+    "per_class": {
+      "bass": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      },
+      "bongo": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 1,
+        "recall": null,
+        "support": 0
+      },
+      "cabasa": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 3,
+        "recall": null,
+        "support": 0
+      },
+      "conga": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 4,
+        "recall": null,
+        "support": 0
+      },
+      "cowbell": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 8,
+        "recall": null,
+        "support": 0
+      },
+      "darbuka": {
+        "f1": 0.0,
+        "precision": null,
+        "predicted": 0,
+        "recall": 0.0,
+        "support": 20
+      },
+      "hand_drum": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      },
+      "hi_hat": {
+        "f1": null,
+        "precision": 0.0,
+        "predicted": 2,
+        "recall": null,
+        "support": 0
+      },
+      "shaker": {
+        "f1": 0.5714285714285714,
+        "precision": 0.5,
+        "predicted": 8,
+        "recall": 0.6666666666666666,
+        "support": 6
+      },
+      "timbale": {
+        "f1": null,
+        "precision": null,
+        "predicted": 0,
+        "recall": null,
+        "support": 0
+      }
+    }
+  }
+}
