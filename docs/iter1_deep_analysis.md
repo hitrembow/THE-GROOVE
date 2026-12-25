@@ -1,0 +1,155 @@
+# Análisis Profundo de Benchmarks Locales (2026-12)
+
+> Fuente: CSV locales en `~/Downloads` (sin `events.json` pesados). Nota: conteos de predicción sin ground-truth por evento.
+
+## groove-benchmark-results-0914-iter1
+- Filas (`events.csv`): **94226** | Archivos únicos: **3877**
+- `Unknown`/sin clase: **8830** (9.37%) | Confianza media: **0.834**
+- Columnas: `kind, file, onset_ms, predicted_class, confidence, top_class, threshold`
+- Por `kind` (y su `Unknown`):
+  - `loop`: 90144 (Unknown: 8386 / 9.3%)
+  - `oneshot`: 4082 (Unknown: 444 / 10.9%)
+- Distribución `predicted_class` (confianza media):
+  - `Shaker`: 17123 (18.17%, conf=0.877)
+  - `Conga`: 14018 (14.88%, conf=0.878)
+  - `HiHat`: 13903 (14.75%, conf=0.849)
+  - `Kick`: 12541 (13.31%, conf=0.882)
+  - `Bongo`: 10999 (11.67%, conf=0.889)
+  - `Unknown`: 8830 (9.37%, conf=0.441)
+  - `Clap`: 6651 (7.06%, conf=0.939)
+  - `ClosedHat`: 3343 (3.55%, conf=0.856)
+  - `Timbale`: 2746 (2.91%, conf=0.809)
+  - `OpenHat`: 1482 (1.57%, conf=0.850)
+  - `Tom`: 1335 (1.42%, conf=0.768)
+  - `Snare`: 843 (0.89%, conf=0.828)
+  - `Rimshot`: 186 (0.20%, conf=0.968)
+  - `Clave`: 155 (0.16%, conf=0.988)
+  - `Cowbell`: 38 (0.04%, conf=0.964)
+  - `Crash`: 33 (0.04%, conf=0.872)
+- Top archivos con más `Unknown`:
+  - `01134_Hand_Drums_Congas.wav`: 86
+  - `01108_Hand_Drums_Congas.wav`: 66
+  - `01117_Hand_Drums_Congas.wav`: 57
+  - `03324_Shakers_Tambourines_root.wav`: 56
+  - `01202_Hand_Drums_Congas.wav`: 51
+  - `01107_Hand_Drums_Congas.wav`: 48
+  - `01119_Hand_Drums_Congas.wav`: 47
+  - `00443_Basses_root.wav`: 46
+  - `01139_Hand_Drums_Congas.wav`: 45
+  - `01122_Hand_Drums_Congas.wav`: 43
+- Top archivos con `Crash`:
+  - `00058_Mixed_Percussion_root.wav`: 6
+  - `00011_Mixed_Percussion_root.wav`: 2
+  - `00096_Mixed_Percussion_root.wav`: 2
+  - `00140_Mixed_Percussion_root.wav`: 2
+  - `00167_Mixed_Percussion_root.wav`: 2
+
+## groove-benchmark-results-0914
+- Filas (`events.csv`): **101310** | Archivos únicos: **3877**
+- `Unknown`/sin clase: **16491** (16.28%) | Confianza media: **0.790**
+- Columnas: `kind, file, onset_ms, predicted_class, confidence, top_class, threshold`
+- Por `kind` (y su `Unknown`):
+  - `loop`: 96407 (Unknown: 15387 / 16.0%)
+  - `oneshot`: 4903 (Unknown: 1104 / 22.5%)
+- Distribución `predicted_class` (confianza media):
+  - `Shaker`: 17389 (17.16%, conf=0.875)
+  - `Unknown`: 16491 (16.28%, conf=0.377)
+  - `Conga`: 15532 (15.33%, conf=0.868)
+  - `HiHat`: 13959 (13.78%, conf=0.848)
+  - `Bongo`: 11024 (10.88%, conf=0.889)
+  - `Kick`: 10195 (10.06%, conf=0.864)
+  - `Clap`: 6687 (6.60%, conf=0.938)
+  - `ClosedHat`: 3341 (3.30%, conf=0.856)
+  - `Timbale`: 2891 (2.85%, conf=0.803)
+  - `OpenHat`: 1480 (1.46%, conf=0.850)
+  - `Tom`: 1063 (1.05%, conf=0.777)
+  - `Snare`: 840 (0.83%, conf=0.828)
+  - `Rimshot`: 186 (0.18%, conf=0.968)
+  - `Clave`: 161 (0.16%, conf=0.988)
+  - `Cowbell`: 38 (0.04%, conf=0.964)
+  - `Crash`: 33 (0.03%, conf=0.875)
+- Top archivos con más `Unknown`:
+  - `00435_Basses_root.wav`: 114
+  - `03780_Kicks_root.wav`: 112
+  - `00427_Basses_root.wav`: 110
+  - `00407_Basses_root.wav`: 109
+  - `00439_Basses_root.wav`: 108
+  - `00408_Basses_root.wav`: 105
+  - `00428_Basses_root.wav`: 97
+  - `00442_Basses_root.wav`: 97
+  - `01134_Hand_Drums_Congas.wav`: 94
+  - `00436_Basses_root.wav`: 90
+- Top archivos con `Crash`:
+  - `00058_Mixed_Percussion_root.wav`: 6
+  - `00011_Mixed_Percussion_root.wav`: 2
+  - `00096_Mixed_Percussion_root.wav`: 2
+  - `00140_Mixed_Percussion_root.wav`: 2
+  - `00167_Mixed_Percussion_root.wav`: 2
+
+## groove-benchmark-results-0914/kick_bass_eval
+- Filas (`events.csv`): **2972** | Archivos únicos: **18**
+- `Unknown`/sin clase: **1368** (46.03%) | Confianza media: **0.597**
+- Columnas: `kind, file, onset_ms, predicted_class, confidence, top_class, threshold`
+- Por `kind` (y su `Unknown`):
+  - `oneshot`: 1486 (Unknown: 684 / 46.0%)
+  - `loop`: 1486 (Unknown: 684 / 46.0%)
+- Distribución `predicted_class` (confianza media):
+  - `Unknown`: 1368 (46.03%, conf=0.333)
+  - `Kick`: 1056 (35.53%, conf=0.845)
+  - `Conga`: 446 (15.01%, conf=0.788)
+  - `Tom`: 76 (2.56%, conf=0.735)
+  - `Bongo`: 22 (0.74%, conf=0.727)
+  - `Shaker`: 2 (0.07%, conf=0.696)
+  - `Timbale`: 2 (0.07%, conf=0.576)
+- Top archivos con más `Unknown`:
+  - `02436_KICK_WITH_SUB_BASS.wav`: 174
+  - `02437_KICK_WITH_SUB_BASS_1.wav`: 146
+  - `02428_KICK_WITH_GUITAR_BASS.wav`: 144
+  - `02429_KICK_WITH_GUITAR_BASS_1.wav`: 104
+  - `02433_KICK_WITH_ORGAN_BASS.wav`: 102
+  - `02440_KICK_WITH_SUB_BASS_4.wav`: 98
+  - `02444_KICK_WITH_SYNTH_BASS_3.wav`: 68
+  - `02431_KICK_WITH_GUITAR_BASS_3.wav`: 66
+  - `02438_KICK_WITH_SUB_BASS_2.wav`: 66
+  - `02432_KICK_WITH_GUITAR_BASS_4.wav`: 60
+
+## groove-benchmark-results
+- Filas (`events.csv`): **30447** | Archivos únicos: **1022**
+- `Unknown`/sin clase: **3217** (10.57%) | Confianza media: **0.851**
+- Columnas: `kind, file, onset_ms, predicted_class, confidence, top_class, threshold`
+- Por `kind` (y su `Unknown`):
+  - `loop`: 30447 (Unknown: 3217 / 10.6%)
+- Distribución `predicted_class` (confianza media):
+  - `Bongo`: 7105 (23.34%, conf=0.943)
+  - `Conga`: 7063 (23.20%, conf=0.930)
+  - `Shaker`: 4522 (14.85%, conf=0.899)
+  - `Unknown`: 3217 (10.57%, conf=0.374)
+  - `HiHat`: 3029 (9.95%, conf=0.845)
+  - `Kick`: 1921 (6.31%, conf=0.834)
+  - `Clap`: 1163 (3.82%, conf=0.939)
+  - `Timbale`: 786 (2.58%, conf=0.883)
+  - `ClosedHat`: 581 (1.91%, conf=0.840)
+  - `OpenHat`: 581 (1.91%, conf=0.884)
+  - `Snare`: 238 (0.78%, conf=0.863)
+  - `Tom`: 161 (0.53%, conf=0.793)
+  - `Clave`: 36 (0.12%, conf=0.987)
+  - `Crash`: 28 (0.09%, conf=0.957)
+  - `Cowbell`: 11 (0.04%, conf=0.994)
+  - `Rimshot`: 5 (0.02%, conf=0.994)
+- Top archivos con más `Unknown`:
+  - `SAMPLES (KICK:BAJO)/BASS/SUB BASS/LCH_125_bass_loop_nice_simple_Cm_1x128bpm.wav`: 108
+  - `SAMPLES (KICK:BAJO)/BASS/SUB BASS/LCH_125_bass_loop_sneaky_Gm_1x128bpm.wav`: 97
+  - `SAMPLES (KICK:BAJO)/BASS/SUB BASS/LCH_125_bass_loop_san_jose_G#m_1x128bpm.wav`: 89
+  - `SAMPLES (KICK:BAJO)/KICK+BASS/KICK_WITH_SUB_BASS.wav`: 87
+  - `SAMPLES (KICK:BAJO)/KICK+BASS/KICK_WITH_SUB_BASS_1.wav`: 73
+  - `SAMPLES (KICK:BAJO)/KICK+BASS/KICK_WITH_GUITAR_BASS.wav`: 72
+  - `SAMPLES (KICK:BAJO)/BASS/SYNTH BASS/91V_PUKG_132_bass_synth_scatter_log_stabs_Gm_1x128bpm.wav`: 63
+  - `SAMPLES (KICK:BAJO)/KICK+BASS/KICK_WITH_GUITAR_BASS_1.wav`: 52
+  - `CONGAS/RARE_PTS2_90_Conga_percussion_damp.wav`: 51
+  - `SAMPLES (KICK:BAJO)/KICK+BASS/KICK_WITH_ORGAN_BASS.wav`: 51
+- Top archivos con `Crash`:
+  - `THE GROOVE — DATASET 02/CLOSED HATS/T_FPCH_125_hat_loop_toast.wav`: 2
+  - `THE GROOVE — DATASET 02/MIXED LOOPS/T_FPCH_125_hat_loop_toast.wav`: 2
+  - `909 SAMPLES/CRASH/SampleMagic_tr909_crash_01.wav`: 1
+  - `909 SAMPLES/CRASH/SampleMagic_tr909_crash_02.wav`: 1
+  - `909 SAMPLES/CRASH/SampleMagic_tr909_crash_03.wav`: 1
